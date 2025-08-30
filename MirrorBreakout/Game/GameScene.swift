@@ -67,11 +67,18 @@ class GameScene: SKScene {
     private func createPaddle(isPlayer: Bool) -> SKSpriteNode {
         let paddle = SKSpriteNode(color: isPlayer ? .cyan : .systemPink, size: CGSize(width: 80, height: 12))
         
-        // Physics Body
+        // Physics Body with controlled dynamics
         paddle.physicsBody = SKPhysicsBody(rectangleOf: paddle.size)
-        paddle.physicsBody?.isDynamic = false
+        paddle.physicsBody?.isDynamic = true
+        
+        // Control settings for stable paddle behavior
+        paddle.physicsBody?.allowsRotation = false      // Prevent rotation
+        paddle.physicsBody?.affectedByGravity = false   // Ignore gravity
+        paddle.physicsBody?.mass = 1000.0              // Heavy mass to resist collision impact
+        
         paddle.physicsBody?.categoryBitMask = isPlayer ? PhysicsCategory.playerPaddle : PhysicsCategory.aiPaddle
         paddle.physicsBody?.contactTestBitMask = PhysicsCategory.ball
+        paddle.physicsBody?.collisionBitMask = PhysicsCategory.ball
         paddle.physicsBody?.restitution = 1.0
         
         return paddle
@@ -233,67 +240,120 @@ class GameScene: SKScene {
     }
     
     private func updatePaddleMovement() {
-        let deltaTime: CGFloat = 1.0/60.0 // Assuming 60 FPS
-        let movement = paddleSpeed * deltaTime
+        guard let paddleBody = playerPaddle.physicsBody else { return }
         
-        var newX = playerPaddle.position.x
-        
+        // Velocity-based movement (now possible with isDynamic = true)
+        var velocityX: CGFloat = 0
         if isMovingLeft {
-            newX -= movement
+            velocityX = -paddleSpeed
         }
         if isMovingRight {
-            newX += movement
+            velocityX = paddleSpeed
+        }
+        
+        paddleBody.velocity = CGVector(dx: velocityX, dy: 0)
+        
+        // Ensure paddle stays at correct Y position (prevent any Y-axis drift)
+        let targetY = size.height / 2 + 20  // Player paddle Y position
+        if abs(playerPaddle.position.y - targetY) > 1.0 {
+            playerPaddle.position.y = targetY
+            paddleBody.velocity.dy = 0
         }
         
         // Constrain paddle to screen bounds
         let halfWidth = playerPaddle.size.width / 2
-        newX = max(halfWidth, min(size.width - halfWidth, newX))
-        
-        playerPaddle.position.x = newX
+        if playerPaddle.position.x < halfWidth {
+            playerPaddle.position.x = halfWidth
+            paddleBody.velocity.dx = 0
+        } else if playerPaddle.position.x > size.width - halfWidth {
+            playerPaddle.position.x = size.width - halfWidth
+            paddleBody.velocity.dx = 0
+        }
     }
     
     private func updateAI() {
-        // AI follows balls that are in its area (bottom half of screen)
-        let aiSpeed: CGFloat = 150
-        let distanceToFollow: CGFloat = 50
         let centerY = size.height / 2
+        guard let aiBody = aiPaddle.physicsBody else { return }
         
-        // AI paddle movement using direct position updates
+        // AI Configuration - tuned for balanced gameplay
+        let baseAISpeed: CGFloat = 180           // Slightly faster than before
+        let reactionDistance: CGFloat = 40       // Tighter reaction zone
+        let predictionFactor: CGFloat = 0.3      // How much to predict ahead
+        let imperfectionFactor: CGFloat = 15     // Random offset for human-like errors
         
-        var targetBallX: CGFloat?
+        var targetBall: SKSpriteNode?
+        var targetPriority: CGFloat = 0
         
-        // Find balls in AI's area (bottom half) and prioritize the closest to AI paddle
-        let ball1InAIArea = ball1.position.y < centerY
-        let ball2InAIArea = ball2.position.y < centerY
-        
-        if ball1InAIArea && ball2InAIArea {
-            // Both balls in AI area, choose the closer one to AI paddle
-            let distance1 = abs(ball1.position.x - aiPaddle.position.x)
-            let distance2 = abs(ball2.position.x - aiPaddle.position.x)
-            targetBallX = distance1 < distance2 ? ball1.position.x : ball2.position.x
-        } else if ball1InAIArea {
-            targetBallX = ball1.position.x
-        } else if ball2InAIArea {
-            targetBallX = ball2.position.x
+        // Enhanced ball selection logic with priority system
+        [ball1, ball2].forEach { ball in
+            guard ball.position.y < centerY else { return } // Only balls in AI area
+            
+            guard let ballVelocity = ball.physicsBody?.velocity else { return }
+            
+            // Calculate priority based on proximity and threat level
+            let distance = abs(ball.position.x - aiPaddle.position.x)
+            let approachingSpeed = ballVelocity.dy < 0 ? abs(ballVelocity.dy) : 0 // Moving toward AI paddle
+            let urgency = max(0, 400 - distance) + approachingSpeed * 0.5
+            
+            if urgency > targetPriority {
+                targetPriority = urgency
+                targetBall = ball
+            }
         }
         
-        if let ballX = targetBallX {
+        if let ball = targetBall, let ballVelocity = ball.physicsBody?.velocity {
             let aiX = aiPaddle.position.x
-            let distance = ballX - aiX
             
-            if abs(distance) > distanceToFollow {
-                let deltaTime: CGFloat = 1.0/60.0
-                let movement = aiSpeed * deltaTime
+            // Predictive targeting - anticipate where ball will be
+            let predictedX = ball.position.x + (ballVelocity.dx * predictionFactor)
+            
+            // Add slight imperfection for balanced gameplay
+            let randomOffset = CGFloat.random(in: -imperfectionFactor...imperfectionFactor)
+            let targetX = predictedX + randomOffset
+            
+            let distance = targetX - aiX
+            
+            // Dynamic speed based on urgency and distance
+            let urgencyMultiplier = min(1.5, targetPriority / 300)
+            let dynamicSpeed = baseAISpeed * urgencyMultiplier
+            
+            if abs(distance) > reactionDistance {
                 let direction: CGFloat = distance > 0 ? 1 : -1
-                
-                var newX = aiX + (direction * movement)
-                
-                // Constrain AI paddle to screen bounds
-                let halfWidth = aiPaddle.size.width / 2
-                newX = max(halfWidth, min(size.width - halfWidth, newX))
-                
-                aiPaddle.position.x = newX
+                aiBody.velocity = CGVector(dx: direction * dynamicSpeed, dy: 0)
+            } else {
+                // Slow down when near target for precision
+                let precision = distance * 0.1
+                aiBody.velocity = CGVector(dx: precision * dynamicSpeed * 0.3, dy: 0)
             }
+        } else {
+            // No balls in AI area - return to center position slowly
+            let centerX = size.width / 2
+            let returnDistance = centerX - aiPaddle.position.x
+            
+            if abs(returnDistance) > 20 {
+                let returnSpeed = baseAISpeed * 0.4 // Slower return to center
+                let direction: CGFloat = returnDistance > 0 ? 1 : -1
+                aiBody.velocity = CGVector(dx: direction * returnSpeed, dy: 0)
+            } else {
+                aiBody.velocity = CGVector(dx: 0, dy: 0)
+            }
+        }
+        
+        // Ensure AI paddle stays at correct Y position
+        let targetY = size.height / 2 - 20  // AI paddle Y position
+        if abs(aiPaddle.position.y - targetY) > 1.0 {
+            aiPaddle.position.y = targetY
+            aiBody.velocity.dy = 0
+        }
+        
+        // Constrain AI paddle to screen bounds
+        let halfWidth = aiPaddle.size.width / 2
+        if aiPaddle.position.x < halfWidth {
+            aiPaddle.position.x = halfWidth
+            aiBody.velocity.dx = 0
+        } else if aiPaddle.position.x > size.width - halfWidth {
+            aiPaddle.position.x = size.width - halfWidth
+            aiBody.velocity.dx = 0
         }
     }
     
