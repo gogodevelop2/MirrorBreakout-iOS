@@ -148,10 +148,11 @@ struct GameView: View {
         gameScene = scene
     }
     
-    // MARK: - Touch Control Methods
+    // MARK: - Touch Control Methods  
     private func startMovingLeft() {
         guard !isMovingLeft else { return }
         isMovingLeft = true
+        // Allow paddle movement even during countdown
         gameScene?.startMovingLeft()
     }
     

@@ -65,7 +65,7 @@ class GameScene: SKScene {
     }
     
     private func createPaddle(isPlayer: Bool) -> SKSpriteNode {
-        let paddle = SKSpriteNode(color: isPlayer ? .cyan : .magenta, size: CGSize(width: 80, height: 12))
+        let paddle = SKSpriteNode(color: isPlayer ? .cyan : .systemPink, size: CGSize(width: 80, height: 12))
         
         // Physics Body
         paddle.physicsBody = SKPhysicsBody(rectangleOf: paddle.size)
@@ -233,27 +233,23 @@ class GameScene: SKScene {
     }
     
     private func updatePaddleMovement() {
-        guard let paddleBody = playerPaddle.physicsBody else { return }
+        let deltaTime: CGFloat = 1.0/60.0 // Assuming 60 FPS
+        let movement = paddleSpeed * deltaTime
         
-        var velocity: CGFloat = 0
+        var newX = playerPaddle.position.x
+        
         if isMovingLeft {
-            velocity -= paddleSpeed
+            newX -= movement
         }
         if isMovingRight {
-            velocity += paddleSpeed
+            newX += movement
         }
-        
-        paddleBody.velocity = CGVector(dx: velocity, dy: 0)
         
         // Constrain paddle to screen bounds
         let halfWidth = playerPaddle.size.width / 2
-        if playerPaddle.position.x < halfWidth {
-            playerPaddle.position.x = halfWidth
-            paddleBody.velocity = CGVector.zero
-        } else if playerPaddle.position.x > size.width - halfWidth {
-            playerPaddle.position.x = size.width - halfWidth
-            paddleBody.velocity = CGVector.zero
-        }
+        newX = max(halfWidth, min(size.width - halfWidth, newX))
+        
+        playerPaddle.position.x = newX
     }
     
     private func updateAI() {
@@ -262,7 +258,7 @@ class GameScene: SKScene {
         let distanceToFollow: CGFloat = 50
         let centerY = size.height / 2
         
-        guard let aiBody = aiPaddle.physicsBody else { return }
+        // AI paddle movement using direct position updates
         
         var targetBallX: CGFloat?
         
@@ -286,24 +282,18 @@ class GameScene: SKScene {
             let distance = ballX - aiX
             
             if abs(distance) > distanceToFollow {
-                let direction = distance > 0 ? 1 : -1
-                aiBody.velocity = CGVector(dx: CGFloat(direction) * aiSpeed, dy: 0)
-            } else {
-                aiBody.velocity = CGVector(dx: 0, dy: 0)
+                let deltaTime: CGFloat = 1.0/60.0
+                let movement = aiSpeed * deltaTime
+                let direction: CGFloat = distance > 0 ? 1 : -1
+                
+                var newX = aiX + (direction * movement)
+                
+                // Constrain AI paddle to screen bounds
+                let halfWidth = aiPaddle.size.width / 2
+                newX = max(halfWidth, min(size.width - halfWidth, newX))
+                
+                aiPaddle.position.x = newX
             }
-        } else {
-            // No balls in AI area, stay still
-            aiBody.velocity = CGVector(dx: 0, dy: 0)
-        }
-        
-        // Constrain AI paddle to screen bounds
-        let halfWidth = aiPaddle.size.width / 2
-        if aiPaddle.position.x < halfWidth {
-            aiPaddle.position.x = halfWidth
-            aiBody.velocity = CGVector.zero
-        } else if aiPaddle.position.x > size.width - halfWidth {
-            aiPaddle.position.x = size.width - halfWidth
-            aiBody.velocity = CGVector.zero
         }
     }
     
@@ -321,8 +311,8 @@ extension GameScene: SKPhysicsContactDelegate {
                 playerBricks.remove(at: index)
                 brickNode.removeFromParent()
                 
-                // Player scores when their target bricks (top area) are destroyed
-                gameDelegate?.didDestroyBrick(isPlayerBrick: false) // Player gets points
+                // Player scores when their own bricks (top area) are destroyed
+                gameDelegate?.didDestroyBrick(playerScored: true)
                 
                 if playerBricks.isEmpty {
                     gameDelegate?.gameDidEnd(playerWon: true) // Player wins when all their target bricks are destroyed
@@ -337,8 +327,8 @@ extension GameScene: SKPhysicsContactDelegate {
                 aiBricks.remove(at: index)
                 brickNode.removeFromParent()
                 
-                // AI scores when their target bricks (bottom area) are destroyed
-                gameDelegate?.didDestroyBrick(isPlayerBrick: true) // AI gets points
+                // AI scores when their own bricks (bottom area) are destroyed
+                gameDelegate?.didDestroyBrick(playerScored: false)
                 
                 if aiBricks.isEmpty {
                     gameDelegate?.gameDidEnd(playerWon: false) // AI wins when all their target bricks are destroyed
@@ -350,6 +340,6 @@ extension GameScene: SKPhysicsContactDelegate {
 
 // MARK: - Game Scene Delegate
 protocol GameSceneDelegate: AnyObject {
-    func didDestroyBrick(isPlayerBrick: Bool)
+    func didDestroyBrick(playerScored: Bool)
     func gameDidEnd(playerWon: Bool)
 }

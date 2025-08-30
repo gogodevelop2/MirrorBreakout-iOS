@@ -86,11 +86,11 @@ class SimpleGameManager: ObservableObject, GameSceneDelegate {
     }
     
     // MARK: - GameSceneDelegate
-    func didDestroyBrick(isPlayerBrick: Bool) {
-        if isPlayerBrick {
-            aiScore += 10  // AI scores when player bricks are destroyed
+    func didDestroyBrick(playerScored: Bool) {
+        if playerScored {
+            playerScore += 10  // Player scores when they break their own bricks
         } else {
-            playerScore += 10  // Player scores when AI bricks are destroyed
+            aiScore += 10      // AI scores when they break their own bricks
         }
     }
     
