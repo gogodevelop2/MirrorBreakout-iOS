@@ -189,7 +189,7 @@ class PhysicsEngine {
         let clampedOffset = max(-0.8, min(0.8, hitOffset)) // Limit extreme angles
         
         // Calculate base reflection using utility function
-        var reflected = PhysicsUtils.reflect(velocity: ballVelocity, normal: normal)
+        let reflected = PhysicsUtils.reflect(velocity: ballVelocity, normal: normal)
         var reflectedX = reflected.x
         var reflectedY = reflected.y
         
