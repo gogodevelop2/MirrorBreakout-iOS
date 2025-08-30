@@ -69,9 +69,6 @@ struct GameConfig {
     static func updateScreenSize(width: CGFloat, height: CGFloat) {
         screenWidth = width
         screenHeight = height
-        
-        print("Canvas: \(Int(width)) x \(Int(height))")
-        print("Player: \(Int(Paddle.playerY())), AI: \(Int(Paddle.aiY()))")
     }
     
     static func centerX() -> CGFloat { screenWidth / 2 }

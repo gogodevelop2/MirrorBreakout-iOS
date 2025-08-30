@@ -3,7 +3,7 @@ import SwiftUI
 struct GameView: View {
     @StateObject private var gameState = GameStateManager()
     @State private var gameTimer: Timer?
-    @State private var lastCanvasSize: CGSize = .zero
+    @State private var isGameInitialized: Bool = false
     
     // Touch control states
     @State private var isMovingLeft = false
@@ -14,6 +14,8 @@ struct GameView: View {
     
     var body: some View {
         GeometryReader { geometry in
+            let gameAreaHeight = geometry.size.height - 140 // 60px score + 80px controls
+            
             VStack(spacing: 0) {
                 // Score and Info Area (separate from game)
                 HStack {
@@ -55,15 +57,8 @@ struct GameView: View {
                     // Background
                     GameConfig.Colors.background
                     
-                    // Game Canvas
+                    // Game Canvas - pure rendering only
                     Canvas { context, size in
-                        // Only update screen size when it actually changes
-                        if lastCanvasSize != size {
-                            lastCanvasSize = size
-                            GameConfig.updateScreenSize(width: size.width, height: size.height)
-                            gameState.updateForScreenSize()
-                        }
-                        
                         drawGame(context: context, size: size)
                     }
                     
@@ -75,7 +70,10 @@ struct GameView: View {
                             .animation(.easeInOut(duration: 0.3), value: gameState.countdownValue)
                     }
                 }
-                .frame(height: geometry.size.height - 140) // Reserve 60px for score + 80px for controls
+                .frame(height: gameAreaHeight)
+                .onAppear {
+                    initializeGameIfNeeded(gameSize: CGSize(width: geometry.size.width, height: gameAreaHeight))
+                }
                 
                 // Touch Control Area
                 HStack(spacing: 0) {
@@ -124,7 +122,7 @@ struct GameView: View {
             }
         }
         .onAppear {
-            startGameLoop()
+            // Game loop will be started after initialization
         }
         .onDisappear {
             stopGameLoop()
@@ -138,6 +136,17 @@ struct GameView: View {
                 }
             }
         }
+    }
+    
+    // MARK: - Game Initialization
+    private func initializeGameIfNeeded(gameSize: CGSize) {
+        guard !isGameInitialized else { return }
+        
+        print("Initializing game with size: \(gameSize)")
+        GameConfig.updateScreenSize(width: gameSize.width, height: gameSize.height)
+        gameState.updateForScreenSize()
+        startGameLoop()
+        isGameInitialized = true
     }
     
     private func drawGame(context: GraphicsContext, size: CGSize) {
