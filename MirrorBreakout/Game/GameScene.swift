@@ -86,17 +86,35 @@ class GameScene: SKScene {
     }
     
     private func createFreeBalls(centerY: CGFloat) {
-        let ballOffset: CGFloat = 30  // Distance from center line
+        // Calculate positions between paddles and bricks for better gameplay
+        let paddleDistanceFromCenter: CGFloat = 20
+        let edgeMargin: CGFloat = 30
+        let brickRows = 6
+        let brickHeight: CGFloat = 18
+        let brickGap: CGFloat = 3
+        let brickAreaHeight = CGFloat(brickRows) * brickHeight + CGFloat(brickRows - 1) * brickGap
         
-        // Ball 1 (starts in bottom half, will move upward when game starts)
+        // Calculate brick boundaries
+        let playerBrickBottomY = size.height - edgeMargin - brickAreaHeight
+        let aiBrickTopY = edgeMargin + brickAreaHeight
+        
+        // Calculate paddle positions
+        let playerPaddleY = centerY + paddleDistanceFromCenter
+        let aiPaddleY = centerY - paddleDistanceFromCenter
+        
+        // Position balls between bricks and paddles for optimal gameplay
+        let playerSideBallY = (playerBrickBottomY + playerPaddleY) / 2  // Between player bricks and player paddle
+        let aiSideBallY = (aiBrickTopY + aiPaddleY) / 2  // Between AI bricks and AI paddle
+        
+        // Ball 1 (starts in AI side, will move toward player area)
         ball1 = createBall()
-        ball1.position = CGPoint(x: size.width / 2 - 30, y: centerY - ballOffset)
+        ball1.position = CGPoint(x: size.width / 2 - 40, y: aiSideBallY)
         ball1.name = "ball1"
         addChild(ball1)
         
-        // Ball 2 (starts in top half, will move downward when game starts)
+        // Ball 2 (starts in player side, will move toward AI area)
         ball2 = createBall()
-        ball2.position = CGPoint(x: size.width / 2 + 30, y: centerY + ballOffset)
+        ball2.position = CGPoint(x: size.width / 2 + 40, y: playerSideBallY)
         ball2.name = "ball2"
         addChild(ball2)
         
@@ -221,8 +239,8 @@ class GameScene: SKScene {
     // MARK: - Game Control
     func startGame() {
         isGamePlaying = true
-        setInitialBallVelocity(ball: ball1, movingUp: true)   // Ball 1 moves up initially
-        setInitialBallVelocity(ball: ball2, movingUp: false)  // Ball 2 moves down initially
+        setInitialBallVelocity(ball: ball1, movingUp: true)   // Ball 1 (AI side) moves toward player area
+        setInitialBallVelocity(ball: ball2, movingUp: false)  // Ball 2 (player side) moves toward AI area
     }
     
     func pauseGame() {
