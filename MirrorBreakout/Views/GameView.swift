@@ -1,8 +1,14 @@
 import SwiftUI
 
 struct GameView: View {
-    @StateObject private var gameState = GameState()
+    @StateObject private var gameState = GameStateManager()
     @State private var gameTimer: Timer?
+    @State private var lastCanvasSize: CGSize = .zero
+    
+    // Touch control states
+    @State private var isMovingLeft = false
+    @State private var isMovingRight = false
+    @State private var controlTimer: Timer?
     
     let onGameEnd: (Bool) -> Void
     
@@ -51,23 +57,15 @@ struct GameView: View {
                     
                     // Game Canvas
                     Canvas { context, size in
-                        // Update screen size in config
-                        GameConfig.updateScreenSize(width: size.width, height: size.height)
-                        
-                        // Ensure bricks are created with correct screen size
-                        gameState.updateForScreenSize()
+                        // Only update screen size when it actually changes
+                        if lastCanvasSize != size {
+                            lastCanvasSize = size
+                            GameConfig.updateScreenSize(width: size.width, height: size.height)
+                            gameState.updateForScreenSize()
+                        }
                         
                         drawGame(context: context, size: size)
                     }
-                    .onTapGesture { location in
-                        handleTap(at: location)
-                    }
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { value in
-                                gameState.movePlayerPaddle(to: value.location.x)
-                            }
-                    )
                     
                     // Countdown overlay (center only)
                     if gameState.phase == .countdown {
@@ -82,32 +80,44 @@ struct GameView: View {
                 // Touch Control Area
                 HStack(spacing: 0) {
                     // Left touch area
-                    Button(action: {
-                        movePlayerPaddleLeft()
-                    }) {
-                        Rectangle()
-                            .fill(Color.blue.opacity(0.3))
-                            .overlay(
-                                Image(systemName: "arrow.left")
-                                    .font(.system(size: 24, weight: .bold))
-                                    .foregroundColor(.white)
-                            )
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Rectangle()
+                        .fill(Color.blue.opacity(isMovingLeft ? 0.6 : 0.3))
+                        .overlay(
+                            Image(systemName: "arrow.left")
+                                .font(.system(size: 24, weight: .bold))
+                                .foregroundColor(.white)
+                                .scaleEffect(isMovingLeft ? 1.2 : 1.0)
+                        )
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .simultaneousGesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { _ in
+                                    startMovingLeft()
+                                }
+                                .onEnded { _ in
+                                    stopMovingLeft()
+                                }
+                        )
                     
                     // Right touch area
-                    Button(action: {
-                        movePlayerPaddleRight()
-                    }) {
-                        Rectangle()
-                            .fill(Color.red.opacity(0.3))
-                            .overlay(
-                                Image(systemName: "arrow.right")
-                                    .font(.system(size: 24, weight: .bold))
-                                    .foregroundColor(.white)
-                            )
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Rectangle()
+                        .fill(Color.red.opacity(isMovingRight ? 0.6 : 0.3))
+                        .overlay(
+                            Image(systemName: "arrow.right")
+                                .font(.system(size: 24, weight: .bold))
+                                .foregroundColor(.white)
+                                .scaleEffect(isMovingRight ? 1.2 : 1.0)
+                        )
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .simultaneousGesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { _ in
+                                    startMovingRight()
+                                }
+                                .onEnded { _ in
+                                    stopMovingRight()
+                                }
+                        )
                 }
                 .frame(height: 80)
                 .background(Color.black)
@@ -118,6 +128,7 @@ struct GameView: View {
         }
         .onDisappear {
             stopGameLoop()
+            stopControlTimer()
         }
         .onChange(of: gameState.phase) { _, phase in
             if phase == .gameOver {
@@ -130,9 +141,6 @@ struct GameView: View {
     }
     
     private func drawGame(context: GraphicsContext, size: CGSize) {
-        // Draw game area border (for debugging)
-        drawGameAreaBorder(context: context, size: size)
-        
         // Draw balls
         drawBalls(context: context)
         
@@ -143,158 +151,58 @@ struct GameView: View {
         drawBricks(context: context)
     }
     
-    private func drawGameAreaBorder(context: GraphicsContext, size: CGSize) {
-        // Draw red border around entire game area
-        let borderRect = CGRect(x: 0, y: 0, width: size.width, height: size.height)
-        context.stroke(
-            Path(borderRect),
-            with: .color(.red),
-            lineWidth: 3
-        )
-        
-        // Draw center line (dividing player and AI areas)
-        let centerY = size.height / 2
-        context.stroke(
-            Path { path in
-                path.move(to: CGPoint(x: 0, y: centerY))
-                path.addLine(to: CGPoint(x: size.width, y: centerY))
-            },
-            with: .color(.red),
-            style: StrokeStyle(lineWidth: 2, dash: [10, 5])
-        )
-        
-        // Add area labels for debugging
-        context.draw(
-            Text("PLAYER AREA")
-                .font(.system(size: 16, weight: .bold))
-                .foregroundColor(.red),
-            at: CGPoint(x: size.width / 2, y: 30)
-        )
-        
-        // Show paddle positions for debugging
-        let playerY = GameConfig.Paddle.playerY()
-        let aiY = GameConfig.Paddle.aiY()
-        let midY = size.height / 2
-        
-        context.draw(
-            Text("P:\(Int(playerY)) C:\(Int(midY)) A:\(Int(aiY))")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(.yellow),
-            at: CGPoint(x: size.width / 2, y: midY - 20)
-        )
-        
-        // Show ball positions for debugging
-        if !gameState.balls.isEmpty {
-            let firstBall = gameState.balls[0]
-            context.draw(
-                Text("Ball: (\(Int(firstBall.position.x)), \(Int(firstBall.position.y)))")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(.green),
-                at: CGPoint(x: size.width / 2, y: 50)
-            )
-        }
-        
-        context.draw(
-            Text("AI AREA")
-                .font(.system(size: 16, weight: .bold))
-                .foregroundColor(.red),
-            at: CGPoint(x: size.width / 2, y: size.height - 30)
-        )
-    }
     
     private func drawBalls(context: GraphicsContext) {
         for ball in gameState.balls {
-            let ballRect = CGRect(
-                x: ball.position.x - ball.radius,
-                y: ball.position.y - ball.radius,
-                width: ball.radius * 2,
-                height: ball.radius * 2
-            )
-            
-            context.fill(
-                Path(ellipseIn: ballRect),
-                with: .color(GameConfig.Colors.ball)
+            RenderUtils.drawCircle(
+                context: context,
+                center: ball.position,
+                radius: ball.radius,
+                color: GameConfig.Colors.ball
             )
         }
     }
     
     private func drawPaddles(context: GraphicsContext) {
         // Player paddle
-        let playerPaddle = gameState.playerPaddle
-        let playerRect = CGRect(
-            x: playerPaddle.left,
-            y: playerPaddle.top,
-            width: playerPaddle.width,
-            height: playerPaddle.height
-        )
-        
-        context.fill(
-            Path(roundedRect: playerRect, cornerRadius: 6),
-            with: .color(GameConfig.Colors.player)
+        RenderUtils.drawRoundedRect(
+            context: context,
+            rect: gameState.playerPaddle.rect,
+            color: GameConfig.Colors.player,
+            cornerRadius: 6
         )
         
         // AI paddle
-        let aiPaddle = gameState.aiPaddle
-        let aiRect = CGRect(
-            x: aiPaddle.left,
-            y: aiPaddle.top,
-            width: aiPaddle.width,
-            height: aiPaddle.height
-        )
-        
-        context.fill(
-            Path(roundedRect: aiRect, cornerRadius: 6),
-            with: .color(GameConfig.Colors.ai)
+        RenderUtils.drawRoundedRect(
+            context: context,
+            rect: gameState.aiPaddle.rect,
+            color: GameConfig.Colors.ai,
+            cornerRadius: 6
         )
     }
     
     private func drawBricks(context: GraphicsContext) {
         // Player bricks
         for brick in gameState.playerBricks {
-            let brickRect = CGRect(
-                x: brick.position.x,
-                y: brick.position.y,
-                width: brick.width,
-                height: brick.height
-            )
-            
-            context.fill(
-                Path(roundedRect: brickRect, cornerRadius: 3),
-                with: .color(brick.color)
+            RenderUtils.drawRoundedRect(
+                context: context,
+                rect: brick.rect,
+                color: brick.color,
+                cornerRadius: 3
             )
         }
         
         // AI bricks
         for brick in gameState.aiBricks {
-            let brickRect = CGRect(
-                x: brick.position.x,
-                y: brick.position.y,
-                width: brick.width,
-                height: brick.height
-            )
-            
-            context.fill(
-                Path(roundedRect: brickRect, cornerRadius: 3),
-                with: .color(brick.color)
+            RenderUtils.drawRoundedRect(
+                context: context,
+                rect: brick.rect,
+                color: brick.color,
+                cornerRadius: 3
             )
         }
     }
     
-    private func handleTap(at location: CGPoint) {
-        gameState.movePlayerPaddle(to: location.x)
-    }
-    
-    private func movePlayerPaddleLeft() {
-        let currentX = gameState.playerPaddle.center.x
-        let newX = currentX - 30 // Move 30 pixels left
-        gameState.movePlayerPaddle(to: newX)
-    }
-    
-    private func movePlayerPaddleRight() {
-        let currentX = gameState.playerPaddle.center.x
-        let newX = currentX + 30 // Move 30 pixels right
-        gameState.movePlayerPaddle(to: newX)
-    }
     
     private func startGameLoop() {
         gameTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / GameConfig.Game.targetFPS, repeats: true) { _ in
@@ -305,6 +213,70 @@ struct GameView: View {
     private func stopGameLoop() {
         gameTimer?.invalidate()
         gameTimer = nil
+    }
+    
+    // MARK: - Touch Control Methods
+    private func startMovingLeft() {
+        guard !isMovingLeft else { return }
+        isMovingLeft = true
+        startControlTimer()
+    }
+    
+    private func stopMovingLeft() {
+        isMovingLeft = false
+        stopControlTimerIfNeeded()
+    }
+    
+    private func startMovingRight() {
+        guard !isMovingRight else { return }
+        isMovingRight = true
+        startControlTimer()
+    }
+    
+    private func stopMovingRight() {
+        isMovingRight = false
+        stopControlTimerIfNeeded()
+    }
+    
+    private func startControlTimer() {
+        // Only start timer if not already running
+        guard controlTimer == nil else { return }
+        
+        controlTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { _ in
+            updatePaddleMovement()
+        }
+    }
+    
+    private func stopControlTimer() {
+        controlTimer?.invalidate()
+        controlTimer = nil
+    }
+    
+    private func stopControlTimerIfNeeded() {
+        // Only stop timer if no buttons are pressed
+        if !isMovingLeft && !isMovingRight {
+            stopControlTimer()
+        }
+    }
+    
+    private func updatePaddleMovement() {
+        guard gameState.phase == .playing else { return }
+        
+        let moveSpeed: CGFloat = 5.0 // pixels per frame
+        let currentX = gameState.playerPaddle.center.x
+        var newX = currentX
+        
+        if isMovingLeft {
+            newX -= moveSpeed
+        }
+        if isMovingRight {
+            newX += moveSpeed
+        }
+        
+        // Only move if there's a change
+        if newX != currentX {
+            gameState.movePlayerPaddle(to: newX)
+        }
     }
 }
 

@@ -4,39 +4,6 @@ import CoreGraphics
 // Simple physics engine for Mirror Breakout
 class PhysicsEngine {
     
-    // Calculate reflection angle for ball collision with paddle
-    static func calculatePaddleReflection(
-        ballPosition: CGPoint,
-        ballVelocity: CGPoint,
-        paddle: Paddle
-    ) -> CGPoint {
-        // Distance from paddle center (-1 to 1)
-        let relativeX = (ballPosition.x - paddle.center.x) / (paddle.width / 2)
-        
-        // Clamp to prevent extreme angles
-        let clampedX = max(-0.8, min(0.8, relativeX))
-        
-        // Calculate new angle (max ±60 degrees)
-        let bounceAngle = Double(clampedX) * Double.pi / 3
-        
-        let currentSpeed = sqrt(Double(ballVelocity.x * ballVelocity.x + ballVelocity.y * ballVelocity.y))
-        
-        // Ensure minimum speed
-        let speed = max(Double(GameConfig.Ball.minSpeed), currentSpeed)
-        
-        let newVelocityX = CGFloat(sin(bounceAngle)) * CGFloat(speed)
-        let newVelocityY: CGFloat
-        
-        if paddle.isPlayer {
-            // Player paddle: ball goes upward
-            newVelocityY = -CGFloat(abs(cos(bounceAngle))) * CGFloat(speed)
-        } else {
-            // AI paddle: ball goes downward  
-            newVelocityY = CGFloat(abs(cos(bounceAngle))) * CGFloat(speed)
-        }
-        
-        return CGPoint(x: newVelocityX, y: newVelocityY)
-    }
     
     // Calculate reflection for brick collision using proper circle-rectangle collision
     static func calculateBrickReflection(
@@ -45,50 +12,24 @@ class PhysicsEngine {
         ballRadius: CGFloat,
         brick: Brick
     ) -> (newVelocity: CGPoint, collisionPoint: CGPoint?) {
-        let brickRect = CGRect(x: brick.left, y: brick.top, width: brick.width, height: brick.height)
+        let brickRect = brick.rect
         
-        // Find closest point on rectangle to circle center
-        let closestX = max(brickRect.minX, min(ballPosition.x, brickRect.maxX))
-        let closestY = max(brickRect.minY, min(ballPosition.y, brickRect.maxY))
-        let closestPoint = CGPoint(x: closestX, y: closestY)
+        // Find closest point using utility function
+        let closestPoint = PhysicsUtils.closestPoint(on: brickRect, to: ballPosition)
         
         // Calculate distance from ball center to closest point
-        let deltaX = ballPosition.x - closestX
-        let deltaY = ballPosition.y - closestY
-        let distanceSquared = deltaX * deltaX + deltaY * deltaY
+        let distance = ballPosition.distance(to: closestPoint)
         
         // No collision if distance is greater than radius
-        if distanceSquared > ballRadius * ballRadius {
+        if distance > ballRadius {
             return (ballVelocity, nil)
         }
         
-        let distance = sqrt(distanceSquared)
+        // Calculate collision normal using utility function
+        let normal = PhysicsUtils.collisionNormal(from: closestPoint, to: ballPosition)
         
-        // Calculate collision normal (direction from collision point to ball center)
-        var normalX: CGFloat = 0
-        var normalY: CGFloat = 0
-        
-        if distance > 0.001 { // Avoid division by zero
-            normalX = deltaX / distance
-            normalY = deltaY / distance
-        } else {
-            // Ball is exactly on the edge, use velocity direction
-            let velMagnitude = sqrt(ballVelocity.x * ballVelocity.x + ballVelocity.y * ballVelocity.y)
-            if velMagnitude > 0 {
-                normalX = -ballVelocity.x / velMagnitude
-                normalY = -ballVelocity.y / velMagnitude
-            } else {
-                normalX = 1 // Default normal
-                normalY = 0
-            }
-        }
-        
-        // Reflect velocity using: v' = v - 2(v·n)n
-        let dotProduct = ballVelocity.x * normalX + ballVelocity.y * normalY
-        let reflectedVelocity = CGPoint(
-            x: ballVelocity.x - 2 * dotProduct * normalX,
-            y: ballVelocity.y - 2 * dotProduct * normalY
-        )
+        // Reflect velocity using utility function
+        let reflectedVelocity = PhysicsUtils.reflect(velocity: ballVelocity, normal: normal)
         
         return (reflectedVelocity, closestPoint)
     }
@@ -221,33 +162,25 @@ class PhysicsEngine {
         paddle: Paddle,
         paddleMomentum: CGFloat = 0
     ) -> (newVelocity: CGPoint, collisionPoint: CGPoint?) {
-        let paddleRect = CGRect(x: paddle.left, y: paddle.top, width: paddle.width, height: paddle.height)
+        let paddleRect = paddle.rect
         
         // Check if collision actually occurred
         if !ballIntersectsRect(ballPosition: ballPosition, ballRadius: ballRadius, rect: paddleRect) {
             return (ballVelocity, nil)
         }
         
-        // Find closest point on paddle to ball
-        let closestX = max(paddleRect.minX, min(ballPosition.x, paddleRect.maxX))
-        let closestY = max(paddleRect.minY, min(ballPosition.y, paddleRect.maxY))
-        let closestPoint = CGPoint(x: closestX, y: closestY)
+        // Find closest point using utility function
+        let closestPoint = PhysicsUtils.closestPoint(on: paddleRect, to: ballPosition)
         
-        // Calculate collision normal
-        let deltaX = ballPosition.x - closestX
-        let deltaY = ballPosition.y - closestY
-        let distance = sqrt(deltaX * deltaX + deltaY * deltaY)
-        
-        var normalX: CGFloat = 0
-        var normalY: CGFloat = 0
+        // Calculate collision normal with fallback for paddle type
+        let distance = ballPosition.distance(to: closestPoint)
+        var normal: CGPoint
         
         if distance > 0.001 {
-            normalX = deltaX / distance
-            normalY = deltaY / distance
+            normal = PhysicsUtils.collisionNormal(from: closestPoint, to: ballPosition)
         } else {
             // Default to vertical normal based on paddle type
-            normalX = 0
-            normalY = paddle.isPlayer ? -1 : 1
+            normal = CGPoint(x: 0, y: paddle.isPlayer ? -1 : 1)
         }
         
         // Add spin based on where ball hit paddle (left/right of center)
@@ -255,10 +188,10 @@ class PhysicsEngine {
         let hitOffset = (ballPosition.x - paddleCenterX) / (paddle.width / 2)
         let clampedOffset = max(-0.8, min(0.8, hitOffset)) // Limit extreme angles
         
-        // Calculate base reflection
-        let dotProduct = ballVelocity.x * normalX + ballVelocity.y * normalY
-        var reflectedX = ballVelocity.x - 2 * dotProduct * normalX
-        var reflectedY = ballVelocity.y - 2 * dotProduct * normalY
+        // Calculate base reflection using utility function
+        var reflected = PhysicsUtils.reflect(velocity: ballVelocity, normal: normal)
+        var reflectedX = reflected.x
+        var reflectedY = reflected.y
         
         // 웹버전 패들 모멘텀 전달 시스템
         let currentSpeed = sqrt(reflectedX * reflectedX + reflectedY * reflectedY)
@@ -292,26 +225,29 @@ class PhysicsEngine {
     }
     
     // Apply speed limits to ball velocity - 항상 최소 속도 보장
-    static func limitBallSpeed(_ velocity: inout CGPoint) {
+    static func limitBallSpeed(_ velocity: CGPoint) -> CGPoint {
+        var adjustedVelocity = velocity
         let currentSpeed = sqrt(Double(velocity.x * velocity.x + velocity.y * velocity.y))
         
         if currentSpeed > Double(GameConfig.Ball.maxSpeed) {
             // 최대 속도 제한
             let scale = Double(GameConfig.Ball.maxSpeed) / currentSpeed
-            velocity.x *= CGFloat(scale)
-            velocity.y *= CGFloat(scale)
+            adjustedVelocity.x *= CGFloat(scale)
+            adjustedVelocity.y *= CGFloat(scale)
         } else if currentSpeed < Double(GameConfig.Ball.minSpeed) {
             // 최소 속도 강제 적용 (currentSpeed > 0 조건 제거)
             if currentSpeed > 0.001 { // 완전히 정지한 경우가 아니면
                 let scale = Double(GameConfig.Ball.minSpeed) / currentSpeed
-                velocity.x *= CGFloat(scale)
-                velocity.y *= CGFloat(scale)
+                adjustedVelocity.x *= CGFloat(scale)
+                adjustedVelocity.y *= CGFloat(scale)
             } else {
                 // 완전히 정지한 경우 임의의 방향으로 최소 속도 부여
                 let randomAngle = Double.random(in: 0...(2 * .pi))
-                velocity.x = CGFloat(cos(randomAngle)) * CGFloat(GameConfig.Ball.minSpeed)
-                velocity.y = CGFloat(sin(randomAngle)) * CGFloat(GameConfig.Ball.minSpeed)
+                adjustedVelocity.x = CGFloat(cos(randomAngle)) * CGFloat(GameConfig.Ball.minSpeed)
+                adjustedVelocity.y = CGFloat(sin(randomAngle)) * CGFloat(GameConfig.Ball.minSpeed)
             }
         }
+        
+        return adjustedVelocity
     }
 }

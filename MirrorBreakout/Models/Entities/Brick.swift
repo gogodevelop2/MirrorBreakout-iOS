@@ -27,7 +27,6 @@ struct Brick: Identifiable {
         )
     }
     
-    // Computed properties for easier collision detection
     var left: CGFloat { position.x }
     var right: CGFloat { position.x + width }
     var top: CGFloat { position.y }
