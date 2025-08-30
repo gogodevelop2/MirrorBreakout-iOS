@@ -4,11 +4,12 @@ import SwiftUI
 class GameScene: SKScene {
     
     // MARK: - Game Objects
-    private var playerPaddle: SKSpriteNode!
-    private var aiPaddle: SKSpriteNode!
-    private var gameBall: SKSpriteNode!
-    private var playerBricks: [SKSpriteNode] = []
-    private var aiBricks: [SKSpriteNode] = []
+    private var playerPaddle: SKSpriteNode!  // Player paddle (bottom)
+    private var aiPaddle: SKSpriteNode!      // AI paddle (top)
+    private var ball1: SKSpriteNode!         // Free ball (no ownership)
+    private var ball2: SKSpriteNode!         // Free ball (no ownership)
+    private var playerBricks: [SKSpriteNode] = []  // Player's target bricks (top area)
+    private var aiBricks: [SKSpriteNode] = []      // AI's target bricks (bottom area)
     
     // MARK: - Game State Communication
     weak var gameDelegate: GameSceneDelegate?
@@ -42,26 +43,24 @@ class GameScene: SKScene {
     
     // MARK: - Game Objects Setup
     private func setupGameObjects() {
-        // Mirror Breakout Layout: Player at bottom, AI at top
+        // Mirror Breakout Layout: Player targets top bricks, AI targets bottom bricks
         let centerY = size.height / 2
         let paddleDistanceFromCenter: CGFloat = 20
         
-        // Player Paddle (bottom area, near center line)
+        // Player Paddle (top - in player area with player bricks)
         playerPaddle = createPaddle(isPlayer: true)
-        playerPaddle.position = CGPoint(x: size.width / 2, y: centerY - paddleDistanceFromCenter)
+        playerPaddle.position = CGPoint(x: size.width / 2, y: centerY + paddleDistanceFromCenter)
         addChild(playerPaddle)
         
-        // AI Paddle (top area, near center line)
+        // AI Paddle (bottom - in AI area with AI bricks)
         aiPaddle = createPaddle(isPlayer: false) 
-        aiPaddle.position = CGPoint(x: size.width / 2, y: centerY + paddleDistanceFromCenter)
+        aiPaddle.position = CGPoint(x: size.width / 2, y: centerY - paddleDistanceFromCenter)
         addChild(aiPaddle)
         
-        // Single ball for now (will add second ball in step 2)
-        gameBall = createBall()
-        gameBall.position = CGPoint(x: size.width / 2, y: centerY)
-        addChild(gameBall)
+        // Two free balls - no ownership
+        createFreeBalls(centerY: centerY)
         
-        // Bricks (will implement proper mirror layout in step 3)
+        // Bricks: Player targets = top area, AI targets = bottom area
         createBricks()
     }
     
@@ -78,8 +77,27 @@ class GameScene: SKScene {
         return paddle
     }
     
+    private func createFreeBalls(centerY: CGFloat) {
+        let ballOffset: CGFloat = 30  // Distance from center line
+        
+        // Ball 1 (starts in bottom half, moves upward initially)
+        ball1 = createBall()
+        ball1.position = CGPoint(x: size.width / 2 - 30, y: centerY - ballOffset)
+        setInitialBallVelocity(ball: ball1, movingUp: true)
+        ball1.name = "ball1"
+        addChild(ball1)
+        
+        // Ball 2 (starts in top half, moves downward initially)
+        ball2 = createBall()
+        ball2.position = CGPoint(x: size.width / 2 + 30, y: centerY + ballOffset)
+        setInitialBallVelocity(ball: ball2, movingUp: false)
+        ball2.name = "ball2"
+        addChild(ball2)
+    }
+    
     private func createBall() -> SKSpriteNode {
         let ball = SKSpriteNode(color: .white, size: CGSize(width: 16, height: 16))
+        
         ball.physicsBody = SKPhysicsBody(circleOfRadius: 8)
         ball.physicsBody?.categoryBitMask = PhysicsCategory.ball
         ball.physicsBody?.contactTestBitMask = PhysicsCategory.playerPaddle | PhysicsCategory.aiPaddle | PhysicsCategory.playerBrick | PhysicsCategory.aiBrick
@@ -89,19 +107,21 @@ class GameScene: SKScene {
         ball.physicsBody?.angularDamping = 0.0
         ball.physicsBody?.friction = 0.0
         
-        // Initial velocity
-        let initialSpeed: CGFloat = 250
-        let angle = Double.random(in: -Double.pi/6...Double.pi/6) // ±30 degrees
-        ball.physicsBody?.velocity = CGVector(
-            dx: sin(angle) * initialSpeed,
-            dy: -cos(angle) * initialSpeed
-        )
-        
         return ball
     }
     
+    private func setInitialBallVelocity(ball: SKSpriteNode, movingUp: Bool) {
+        let initialSpeed: CGFloat = 250
+        let angle = Double.random(in: -Double.pi/6...Double.pi/6) // ±30 degrees
+        
+        let dx = sin(angle) * initialSpeed
+        let dy = movingUp ? abs(cos(angle) * initialSpeed) : -abs(cos(angle) * initialSpeed)
+        
+        ball.physicsBody?.velocity = CGVector(dx: dx, dy: dy)
+    }
+    
     private func createBricks() {
-        // Simplified brick layout for Step 1 testing
+        // Mirror Breakout brick layout
         let brickSize = CGSize(width: 55, height: 18)
         let gap: CGFloat = 3
         let rows = 6
@@ -111,29 +131,29 @@ class GameScene: SKScene {
         let totalWidth = CGFloat(cols) * brickSize.width + CGFloat(cols - 1) * gap
         let startX = (size.width - totalWidth) / 2
         
-        // Player Bricks (bottom area - blue)
-        let playerStartY = edgeMargin
+        // Player Target Bricks (top area - player needs to destroy these)
+        let brickAreaHeight = CGFloat(rows) * brickSize.height + CGFloat(rows - 1) * gap
+        let playerTargetStartY = size.height - edgeMargin - brickAreaHeight
         for row in 0..<rows {
             for col in 0..<cols {
-                let brick = createBrick(isPlayerBrick: true)
+                let brick = createBrick(isPlayerTarget: true)
                 brick.position = CGPoint(
                     x: startX + CGFloat(col) * (brickSize.width + gap) + brickSize.width / 2,
-                    y: playerStartY + CGFloat(row) * (brickSize.height + gap)
+                    y: playerTargetStartY + CGFloat(row) * (brickSize.height + gap)
                 )
                 addChild(brick)
                 playerBricks.append(brick)
             }
         }
         
-        // AI Bricks (top area - pink, mirrored)
-        let brickAreaHeight = CGFloat(rows) * brickSize.height + CGFloat(rows - 1) * gap
-        let aiStartY = size.height - edgeMargin - brickAreaHeight
+        // AI Target Bricks (bottom area - AI needs to destroy these)
+        let aiTargetStartY = edgeMargin
         for row in 0..<rows {
             for col in 0..<cols {
-                let brick = createBrick(isPlayerBrick: false)
+                let brick = createBrick(isPlayerTarget: false)
                 brick.position = CGPoint(
                     x: startX + CGFloat(col) * (brickSize.width + gap) + brickSize.width / 2,
-                    y: aiStartY + CGFloat(row) * (brickSize.height + gap)
+                    y: aiTargetStartY + CGFloat(row) * (brickSize.height + gap)
                 )
                 addChild(brick)
                 aiBricks.append(brick)
@@ -141,11 +161,11 @@ class GameScene: SKScene {
         }
     }
     
-    private func createBrick(isPlayerBrick: Bool) -> SKSpriteNode {
-        let brick = SKSpriteNode(color: isPlayerBrick ? .cyan : .systemPink, size: CGSize(width: 55, height: 18))
+    private func createBrick(isPlayerTarget: Bool) -> SKSpriteNode {
+        let brick = SKSpriteNode(color: isPlayerTarget ? .cyan : .systemPink, size: CGSize(width: 55, height: 18))
         brick.physicsBody = SKPhysicsBody(rectangleOf: brick.size)
         brick.physicsBody?.isDynamic = false
-        brick.physicsBody?.categoryBitMask = isPlayerBrick ? PhysicsCategory.playerBrick : PhysicsCategory.aiBrick
+        brick.physicsBody?.categoryBitMask = isPlayerTarget ? PhysicsCategory.playerBrick : PhysicsCategory.aiBrick
         brick.physicsBody?.contactTestBitMask = PhysicsCategory.ball
         brick.physicsBody?.restitution = 1.0
         
@@ -210,7 +230,6 @@ class GameScene: SKScene {
     override func update(_ currentTime: TimeInterval) {
         updatePaddleMovement()
         updateAI()
-        checkBallBounds()
     }
     
     private func updatePaddleMovement() {
@@ -238,20 +257,42 @@ class GameScene: SKScene {
     }
     
     private func updateAI() {
-        // Simple AI: follow ball
+        // AI follows balls that are in its area (bottom half of screen)
         let aiSpeed: CGFloat = 150
         let distanceToFollow: CGFloat = 50
+        let centerY = size.height / 2
         
         guard let aiBody = aiPaddle.physicsBody else { return }
         
-        let ballX = gameBall.position.x
-        let aiX = aiPaddle.position.x
-        let distance = ballX - aiX
+        var targetBallX: CGFloat?
         
-        if abs(distance) > distanceToFollow {
-            let direction = distance > 0 ? 1 : -1
-            aiBody.velocity = CGVector(dx: CGFloat(direction) * aiSpeed, dy: 0)
+        // Find balls in AI's area (bottom half) and prioritize the closest to AI paddle
+        let ball1InAIArea = ball1.position.y < centerY
+        let ball2InAIArea = ball2.position.y < centerY
+        
+        if ball1InAIArea && ball2InAIArea {
+            // Both balls in AI area, choose the closer one to AI paddle
+            let distance1 = abs(ball1.position.x - aiPaddle.position.x)
+            let distance2 = abs(ball2.position.x - aiPaddle.position.x)
+            targetBallX = distance1 < distance2 ? ball1.position.x : ball2.position.x
+        } else if ball1InAIArea {
+            targetBallX = ball1.position.x
+        } else if ball2InAIArea {
+            targetBallX = ball2.position.x
+        }
+        
+        if let ballX = targetBallX {
+            let aiX = aiPaddle.position.x
+            let distance = ballX - aiX
+            
+            if abs(distance) > distanceToFollow {
+                let direction = distance > 0 ? 1 : -1
+                aiBody.velocity = CGVector(dx: CGFloat(direction) * aiSpeed, dy: 0)
+            } else {
+                aiBody.velocity = CGVector(dx: 0, dy: 0)
+            }
         } else {
+            // No balls in AI area, stay still
             aiBody.velocity = CGVector(dx: 0, dy: 0)
         }
         
@@ -266,25 +307,6 @@ class GameScene: SKScene {
         }
     }
     
-    private func checkBallBounds() {
-        let ballY = gameBall.position.y
-        
-        // Ball went out of bounds - reset to center
-        if ballY < -50 || ballY > size.height + 50 {
-            resetBall()
-        }
-    }
-    
-    private func resetBall() {
-        gameBall.position = CGPoint(x: size.width / 2, y: size.height / 2)
-        
-        let initialSpeed: CGFloat = 250
-        let angle = Double.random(in: -Double.pi/6...Double.pi/6)
-        gameBall.physicsBody?.velocity = CGVector(
-            dx: sin(angle) * initialSpeed,
-            dy: -cos(angle) * initialSpeed
-        )
-    }
 }
 
 // MARK: - Contact Delegate
@@ -292,30 +314,34 @@ extension GameScene: SKPhysicsContactDelegate {
     func didBegin(_ contact: SKPhysicsContact) {
         let contactMask = contact.bodyA.categoryBitMask | contact.bodyB.categoryBitMask
         
-        // Ball hit player brick
+        // Ball hit player target brick (top area - cyan)
         if contactMask == PhysicsCategory.ball | PhysicsCategory.playerBrick {
             let brick = contact.bodyA.categoryBitMask == PhysicsCategory.playerBrick ? contact.bodyA.node : contact.bodyB.node
             if let brickNode = brick as? SKSpriteNode, let index = playerBricks.firstIndex(of: brickNode) {
                 playerBricks.remove(at: index)
                 brickNode.removeFromParent()
-                gameDelegate?.didDestroyBrick(isPlayerBrick: true)
+                
+                // Player scores when their target bricks (top area) are destroyed
+                gameDelegate?.didDestroyBrick(isPlayerBrick: false) // Player gets points
                 
                 if playerBricks.isEmpty {
-                    gameDelegate?.gameDidEnd(playerWon: false)
+                    gameDelegate?.gameDidEnd(playerWon: true) // Player wins when all their target bricks are destroyed
                 }
             }
         }
         
-        // Ball hit AI brick
+        // Ball hit AI target brick (bottom area - pink)
         if contactMask == PhysicsCategory.ball | PhysicsCategory.aiBrick {
             let brick = contact.bodyA.categoryBitMask == PhysicsCategory.aiBrick ? contact.bodyA.node : contact.bodyB.node
             if let brickNode = brick as? SKSpriteNode, let index = aiBricks.firstIndex(of: brickNode) {
                 aiBricks.remove(at: index)
                 brickNode.removeFromParent()
-                gameDelegate?.didDestroyBrick(isPlayerBrick: false)
+                
+                // AI scores when their target bricks (bottom area) are destroyed
+                gameDelegate?.didDestroyBrick(isPlayerBrick: true) // AI gets points
                 
                 if aiBricks.isEmpty {
-                    gameDelegate?.gameDidEnd(playerWon: true)
+                    gameDelegate?.gameDidEnd(playerWon: false) // AI wins when all their target bricks are destroyed
                 }
             }
         }
