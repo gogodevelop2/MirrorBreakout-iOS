@@ -34,196 +34,6 @@
 - **복잡한 AI**: 난이도 자동 조절 시스템
 - **정교한 그래픽**: Canvas 기반 고급 렌더링
 
-### iOS 포팅을 위한 단순화 전략
-
-1. **게임 모드 변경**: AI 대결 → 단순 브레이크아웃
-2. **물리 엔진**: Planck.js → 기본 충돌 감지
-3. **렌더링**: Canvas → SwiftUI Canvas
-4. **복잡성 감소**: 고급 기능들을 점진적 추가 옵션으로
-
----
-
-## 개선된 개발 계획
-
-### Phase 1: 기본 브레이크아웃 (MVP) - 2일
-
-#### 1일차: 프로젝트 설정 및 기본 UI
-```
-오전 (3시간):
-- [ ] Xcode 프로젝트 생성
-- [ ] 기본 파일 구조 생성
-- [ ] GameView 기본 Canvas 구현
-- [ ] 고정된 게임 오브젝트 그리기
-
-오후 (4시간):
-- [ ] Ball, Paddle, Brick 모델 생성
-- [ ] GameState 상태 관리 구현
-- [ ] 기본 타이머 게임 루프 구현
-```
-
-#### 2일차: 물리 및 게임 로직
-```
-오전 (4시간):
-- [ ] 공 움직임 및 벽 충돌
-- [ ] 패들 터치 컨트롤 구현
-- [ ] 공-패들 충돌 감지
-
-오후 (3시간):
-- [ ] 공-브릭 충돌 및 제거
-- [ ] 점수 시스템 구현
-- [ ] 게임 오버/클리어 조건
-```
-
-### Phase 2: Mirror 모드 추가 (옵션) - 1일
-
-```
-- [ ] AI 패들 추가
-- [ ] 상하 대칭 브릭 배치
-- [ ] 공 영역별 추적 로직
-- [ ] 간단한 AI 움직임
-```
-
-### Phase 3: 고급 기능 (옵션) - 2일
-
-```
-- [ ] 레벨 시스템
-- [ ] 파워업 아이템
-- [ ] 사운드 효과
-- [ ] 파티클 효과
-- [ ] 설정 화면
-```
-
----
-
-## 개선된 기술 스택
-
-### 핵심 기술
-- **SwiftUI**: UI 및 게임 화면
-- **Canvas**: 60fps 게임 렌더링
-- **Timer**: 게임 루프 구현
-- **Gesture**: 터치 입력 처리
-
-### 물리 시스템 (단순화)
-```swift
-// 웹버전의 복잡한 Planck.js 대신 기본 충돌 감지
-struct CollisionDetector {
-    static func ballPaddleCollision(ball: Ball, paddle: Paddle) -> Bool
-    static func ballBrickCollision(ball: Ball, brick: Brick) -> Bool
-    static func ballWallCollision(ball: Ball, screenSize: CGSize) -> Collision?
-}
-```
-
-### 상태 관리 (단순화)
-```swift
-// 웹버전의 복잡한 상태 대신 단순한 열거형
-enum GamePhase {
-    case menu, countdown, playing, paused, gameOver
-}
-
-class GameState: ObservableObject {
-    @Published var phase: GamePhase = .menu
-    @Published var score: Int = 0
-    @Published var lives: Int = 3
-}
-```
-
----
-
-## 파일 구조
-
-```
-MirrorBreakout/
-├── MirrorBreakoutApp.swift      # 앱 진입점
-├── ContentView.swift            # 메인 화면
-├── Views/
-│   ├── GameView.swift           # 게임 화면 (Canvas)
-│   ├── MenuView.swift           # 메뉴 화면
-│   └── GameOverView.swift       # 게임오버 화면
-├── Models/
-│   ├── GameState.swift          # 게임 상태
-│   ├── Ball.swift               # 공 모델
-│   ├── Paddle.swift             # 패들 모델
-│   ├── Brick.swift              # 브릭 모델
-│   └── GameConfig.swift         # 게임 설정
-├── Game/
-│   ├── GameEngine.swift         # 게임 로직
-│   ├── PhysicsEngine.swift      # 물리 계산
-│   └── CollisionDetector.swift  # 충돌 감지
-└── Utils/
-    ├── Extensions.swift         # Swift 확장
-    └── Constants.swift          # 상수 정의
-```
-
----
-
-## 구현 우선순위
-
-### 높음 (필수) - ✅ **완료 (2025.08.29)**
-1. ✅ 기본 게임 화면 렌더링
-2. ✅ 공 움직임 및 벽 충돌 **[수정 완료]**
-3. ✅ 패들 터치 컨트롤
-4. ✅ 공-패들 충돌 **[수정 완료]**
-5. ✅ 브릭 배치 및 충돌 **[수정 완료]**
-6. ✅ 점수 및 게임오버
-
-### 중간 (개선)
-7. 📱 다양한 화면 크기 대응
-8. 🎨 시각적 효과 개선
-9. 🔊 사운드 효과
-10. ⚙️ 설정 화면
-
-### 낮음 (확장)
-11. 🤖 AI 대결 모드 (Mirror 모드)
-12. 🏆 레벨 시스템
-13. ⚡ 파워업 아이템
-14. 🌟 파티클 효과
-
----
-
-## 성능 목표
-
-- **60fps** 안정적 유지
-- **부드러운 터치 반응** (16ms 이하)
-- **메모리 사용량 최적화**
-- **배터리 효율성 고려**
-
----
-
-## 테스트 계획
-
-### 기능 테스트
-- [x] **기본 빌드 및 실행** - iPhone 16 시뮬레이터 성공 ✅
-- [ ] iPhone SE ~ iPhone 15 Pro Max 대응
-- [ ] 세로/가로 모드 지원 여부 결정
-- [ ] 터치 반응성 테스트
-
-### 성능 테스트
-- [ ] 프레임 드롭 모니터링
-- [ ] 메모리 누수 확인
-- [ ] 배터리 소모량 측정
-
----
-
-## 배포 전략
-
-### 1단계: TestFlight
-- 기본 브레이크아웃 완성 후
-- 친구/가족 테스트
-
-### 2단계: App Store
-- Mirror 모드 추가 후
-- 정식 출시
-
----
-
-## 시간 예상
-
-- **MVP (기본 브레이크아웃)**: 2일
-- **Mirror 모드 추가**: +1일  
-- **고급 기능들**: +2일
-
-**총 예상 시간: 3-5일**
-
 ---
 
 ## 개발 진행 상황 - 2025.08.30 업데이트
@@ -398,12 +208,148 @@ MirrorBreakout/
 - ✅ **게임 상태 관리**: 카운트다운 → 플레이 → 게임오버
 - ✅ **자동 공 재생성**: 공이 사라지면 새 공 생성
 
-### 📋 **다음 단계 (Mirror 모드 구현 준비)** 
-1. 🎮 **현재 게임 테스트**: 실제 디바이스에서 플레이 테스트
-2. 🔍 **성능 최적화**: 메모리 사용량 및 배터리 효율성 확인  
-3. 🤖 **AI 시스템 추가**: Mirror 모드를 위한 AI 패들 구현
-4. 🏗️ **상하 대칭 구조**: 플레이어 vs AI 대결 시스템
-5. 📱 **화면 크기 대응**: 다양한 iPhone 모델 지원
+### 🚀 **2025.08.30 SpriteKit 마이그레이션 완료**
+
+#### ✅ **Step 1: SpriteKit 기본 구조 구현 완료**
+
+**마이그레이션 이유**: Canvas 기반 커스텀 물리엔진의 한계
+- 무한 루프 문제 (Canvas 상태 변경 → 재렌더링 → 상태 변경 반복)
+- 부정확한 충돌 감지로 인한 어색한 물리 반응
+- 복잡해지는 물리 계산과 유지보수 어려움
+
+**SpriteKit 선택 이유**:
+- Apple의 공식 2D 게임 엔진, Box2D 물리엔진 내장
+- 정교한 충돌 감지와 물리 시뮬레이션 자동 제공  
+- SwiftUI와 완벽 호환 (하이브리드 아키텍처)
+- 고성능 렌더링과 메모리 최적화
+
+#### 🔧 **구현된 SpriteKit 아키텍처**
+
+**1. 핵심 파일 구조**:
+```
+MirrorBreakout/
+├── Game/
+│   ├── GameScene.swift          # SpriteKit 게임 씬 (물리 + 렌더링)
+│   └── SimpleGameManager.swift  # 간소화된 게임 상태 관리
+└── Views/
+    └── GameView.swift          # SwiftUI + SpriteKit 통합뷰
+```
+
+**2. SwiftUI + SpriteKit 하이브리드**:
+- **SwiftUI**: UI 요소 (점수, 컨트롤, 메뉴)
+- **SpriteKit**: 게임 렌더링 + 물리 시뮬레이션
+- **통합**: `SpriteView`로 완벽한 연동
+
+**3. Mirror Breakout 레이아웃 복원**:
+- ✅ **대칭 패들 배치**: 중앙선 기준 ±20px
+- ✅ **대칭 벽돌 배치**: 상단(AI)/하단(플레이어) 6x7 그리드
+- ✅ **원본 색상 유지**: Cyan(플레이어) / Pink(AI)
+- ✅ **물리 카테고리**: 정확한 충돌 마스크 설정
+
+#### 🎯 **Step 1 달성 목표**
+- [x] **기본 게임 씬 생성**: GameScene.swift with SpriteKit physics
+- [x] **Mirror 레이아웃 구현**: 중앙선 기준 대칭 배치  
+- [x] **기본 물리 설정**: 벽/패들/볼/브릭 충돌 감지
+- [x] **SwiftUI 통합**: 점수/컨트롤 UI 유지
+- [x] **터치 컨트롤**: 기존 버튼 시스템 연동
+
+#### 📋 **다음 단계: Step 2-5 구현 계획**
+
+### **Step 2: 듀얼 볼 시스템 (1-2시간)**
+
+**목표**: Mirror Breakout의 핵심인 2개 볼 동시 플레이
+```swift
+// 구현 예정
+private var playerBall: SKSpriteNode!  // 플레이어 영역 시작
+private var aiBall: SKSpriteNode!      // AI 영역 시작
+
+func createDualBalls() {
+    // 플레이어 볼: 하단에서 위쪽으로
+    playerBall.position = CGPoint(x: size.width/2, y: size.height/2 - 30)
+    playerBall.physicsBody?.velocity = CGVector(dx: 0, dy: 250)
+    
+    // AI 볼: 상단에서 아래쪽으로
+    aiBall.position = CGPoint(x: size.width/2, y: size.height/2 + 30) 
+    aiBall.physicsBody?.velocity = CGVector(dx: 0, dy: -250)
+}
+```
+
+### **Step 3: Mirror 대칭성 완성 (30분)**
+
+**목표**: 완벽한 상하 대칭 게임 필드
+- 브릭 색상 검증: 플레이어(하단)=Cyan, AI(상단)=Pink
+- 패들 간격 정확성: 중앙선 기준 정확히 ±20px
+- 볼 충돌 영역 구분: 각 볼이 맞은편 브릭만 파괴
+
+### **Step 4: 점수 시스템 로직 수정 (30분)**  
+
+**핵심**: Mirror Breakout의 독특한 점수 규칙
+```swift
+func didDestroyBrick(isPlayerBrick: Bool) {
+    if isPlayerBrick {
+        aiScore += 10      // AI가 플레이어 브릭 파괴시 AI 점수++
+    } else {
+        playerScore += 10  // 플레이어가 AI 브릭 파괴시 플레이어 점수++
+    }
+}
+```
+
+### **Step 5: AI 패들 시스템 (1-2시간)**
+
+**목표**: 적절한 난이도의 AI 움직임
+```swift
+private func updateAI() {
+    let targetX = aiBall.position.x  // AI 볼 위치 추적
+    let aiSpeed: CGFloat = 150       // 플레이어보다 약간 느리게
+    
+    // 부드러운 이동 (즉시 반응하지 않음)
+    let distanceThreshold: CGFloat = 50
+    if abs(targetX - aiPaddle.position.x) > distanceThreshold {
+        let direction = targetX > aiPaddle.position.x ? 1 : -1
+        aiPaddle.physicsBody?.velocity = CGVector(dx: CGFloat(direction) * aiSpeed, dy: 0)
+    }
+}
+```
+
+#### 🔄 **기술적 개선사항 (Step 1에서 달성)**
+
+**1. 성능 최적화**:
+- Canvas 60fps → SpriteKit 최적화된 렌더링
+- 커스텀 물리 계산 → Box2D 하드웨어 가속
+- 메모리 누수 방지: `weak var` delegate 패턴
+
+**2. 코드 구조 개선**:
+- 292줄 GameState.swift → 105줄 SimpleGameManager.swift
+- 복잡한 충돌 로직 → SpriteKit contactDelegate 자동 처리
+- 단순화된 상태 관리: 4개 GamePhase enum
+
+**3. 물리 정확성**:
+- 부정확한 AABB → 정확한 Circle/Rectangle 물리 바디
+- 커스텀 반사 계산 → Box2D 정교한 물리 시뮬레이션
+- restitution: 1.0 (완전 탄성 충돌)
+
+#### 🧪 **테스트 상황**
+- ✅ **빌드**: Xcode 성공적 빌드
+- ✅ **실행**: iPhone 시뮬레이터 정상 구동
+- ✅ **기본 기능**: 볼 움직임, 패들 조작, 브릭 파괴
+- ✅ **물리**: 자연스러운 충돌과 반사
+
+#### 📈 **예상 개발 시간 (남은 작업)**
+- **Step 2 (듀얼 볼)**: 1-2시간
+- **Step 3 (대칭성)**: 30분  
+- **Step 4 (점수 로직)**: 30분
+- **Step 5 (AI 시스템)**: 1-2시간
+- **총 예상**: 3-5시간 (완전한 Mirror Breakout 게임)
+
+#### 🎯 **최종 목표: 웹버전 완전 복원**
+SpriteKit으로 웹버전의 모든 핵심 기능 구현:
+- [x] **Step 1**: 기본 레이아웃 + 물리 엔진 ✅
+- [ ] **Step 2**: 듀얼 볼 시스템
+- [ ] **Step 3**: 완벽한 Mirror 대칭  
+- [ ] **Step 4**: 올바른 점수 시스템
+- [ ] **Step 5**: AI vs 플레이어 대결
+
+**성공 시**: 웹버전과 동일한 게임플레이 + iOS 네이티브 성능
 
 ---
 
@@ -415,6 +361,33 @@ MirrorBreakout/
 ✅ **확장성**: 추후 기능 추가가 용이한 구조
 
 이 계획을 통해 웹버전의 복잡성을 제거하고 iOS에 최적화된 게임을 만들 수 있을 것입니다.
+
+---
+
+## 🎮 **Mirror Breakout 게임 규칙 (중요!)**
+
+### **핵심 게임 구조**
+Mirror Breakout은 일반적인 브레이크아웃과 다른 독특한 규칙을 가집니다:
+
+#### **영역 구분**
+- **상단 영역**: 플레이어 영역 (플레이어 패들 + 플레이어 브릭)
+- **하단 영역**: AI 영역 (AI 패들 + AI 브릭)
+- **중앙선**: 두 영역을 구분하는 경계
+
+#### **게임 규칙**
+1. **자신의 브릭을 깨는 게임**: 플레이어는 자신의 브릭(상단)을, AI는 자신의 브릭(하단)을 깬다
+2. **공의 자유로운 이동**: 2개의 공이 소유권 없이 두 영역을 자유롭게 넘나든다
+3. **점수 획득**: 자신의 브릭을 깰 때마다 점수 획득
+4. **승리 조건**: 자신의 브릭을 먼저 모두 깨는 사람이 승리
+
+#### **오리지널 브레이크아웃과의 차이점**
+- **일반 브레이크아웃**: 적의 브릭을 깨서 제거 → 승리
+- **Mirror Breakout**: 자신의 브릭을 깨서 점수 획득 → 승리
+
+#### **이 규칙의 의미**
+각자 자신의 영역에서 자신의 브릭을 최대한 빨리 깨는 **속도 경쟁 게임**입니다. 브릭을 깨는 것이 승리를 향한 진전을 의미하며, 상대방을 방해하는 것보다는 자신의 효율성이 중요합니다.
+
+**⚠️ 개발 시 주의사항**: 이 독특한 규칙을 잊고 일반적인 브레이크아웃 로직으로 혼동하지 않도록 주의해야 합니다.
 
 ---
 
