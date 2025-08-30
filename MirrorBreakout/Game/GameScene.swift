@@ -87,19 +87,19 @@ class GameScene: SKScene {
     private func createFreeBalls(centerY: CGFloat) {
         let ballOffset: CGFloat = 30  // Distance from center line
         
-        // Ball 1 (starts in bottom half, moves upward initially)
+        // Ball 1 (starts in bottom half, will move upward when game starts)
         ball1 = createBall()
         ball1.position = CGPoint(x: size.width / 2 - 30, y: centerY - ballOffset)
-        setInitialBallVelocity(ball: ball1, movingUp: true)
         ball1.name = "ball1"
         addChild(ball1)
         
-        // Ball 2 (starts in top half, moves downward initially)
+        // Ball 2 (starts in top half, will move downward when game starts)
         ball2 = createBall()
         ball2.position = CGPoint(x: size.width / 2 + 30, y: centerY + ballOffset)
-        setInitialBallVelocity(ball: ball2, movingUp: false)
         ball2.name = "ball2"
         addChild(ball2)
+        
+        // Don't set velocity yet - wait for countdown to finish
     }
     
     private func createBall() -> SKSpriteNode {
@@ -215,6 +215,13 @@ class GameScene: SKScene {
         bottomWall.physicsBody?.categoryBitMask = PhysicsCategory.wall
         bottomWall.physicsBody?.restitution = 1.0
         addChild(bottomWall)
+    }
+    
+    // MARK: - Game Control
+    func startBallMovement() {
+        let centerY = size.height / 2
+        setInitialBallVelocity(ball: ball1, movingUp: true)   // Ball 1 moves up initially
+        setInitialBallVelocity(ball: ball2, movingUp: false)  // Ball 2 moves down initially
     }
     
     // MARK: - Input Handling

@@ -131,7 +131,10 @@ struct GameView: View {
             gameManager.startGame()
         }
         .onChange(of: gameManager.gamePhase) { _, phase in
-            if phase == .gameOver {
+            if phase == .playing {
+                // Start ball movement when countdown finishes and game begins
+                gameScene?.startBallMovement()
+            } else if phase == .gameOver {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                     onGameEnd(gameManager.playerWon)
                 }
