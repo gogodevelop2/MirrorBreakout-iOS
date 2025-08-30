@@ -13,6 +13,7 @@ class GameScene: SKScene {
     
     // MARK: - Game State Communication
     weak var gameDelegate: GameSceneDelegate?
+    private var isGamePlaying: Bool = false
     
     // MARK: - Input State
     private var isMovingLeft = false
@@ -218,10 +219,27 @@ class GameScene: SKScene {
     }
     
     // MARK: - Game Control
-    func startBallMovement() {
-        let centerY = size.height / 2
+    func startGame() {
+        isGamePlaying = true
         setInitialBallVelocity(ball: ball1, movingUp: true)   // Ball 1 moves up initially
         setInitialBallVelocity(ball: ball2, movingUp: false)  // Ball 2 moves down initially
+    }
+    
+    func pauseGame() {
+        isGamePlaying = false
+        // Stop all ball movement
+        ball1.physicsBody?.velocity = CGVector.zero
+        ball2.physicsBody?.velocity = CGVector.zero
+        // Stop AI movement
+        aiPaddle.physicsBody?.velocity = CGVector.zero
+    }
+    
+    func stopGame() {
+        isGamePlaying = false
+        ball1.physicsBody?.velocity = CGVector.zero
+        ball2.physicsBody?.velocity = CGVector.zero
+        aiPaddle.physicsBody?.velocity = CGVector.zero
+        playerPaddle.physicsBody?.velocity = CGVector.zero
     }
     
     // MARK: - Input Handling
@@ -242,8 +260,13 @@ class GameScene: SKScene {
     }
     
     override func update(_ currentTime: TimeInterval) {
+        // Always allow player paddle movement (even during countdown)
         updatePaddleMovement()
-        updateAI()
+        
+        // Only update AI when game is actually playing
+        if isGamePlaying {
+            updateAI()
+        }
     }
     
     private func updatePaddleMovement() {

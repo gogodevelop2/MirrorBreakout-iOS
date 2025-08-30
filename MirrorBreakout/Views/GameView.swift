@@ -131,10 +131,19 @@ struct GameView: View {
             gameManager.startGame()
         }
         .onChange(of: gameManager.gamePhase) { _, phase in
-            if phase == .playing {
-                // Start ball movement when countdown finishes and game begins
-                gameScene?.startBallMovement()
-            } else if phase == .gameOver {
+            switch phase {
+            case .countdown:
+                // Game scene already created but not started
+                break
+            case .playing:
+                // Start full game when countdown finishes
+                gameScene?.startGame()
+            case .paused:
+                // Pause the game
+                gameScene?.pauseGame()
+            case .gameOver:
+                // Stop the game and navigate after delay
+                gameScene?.stopGame()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                     onGameEnd(gameManager.playerWon)
                 }
