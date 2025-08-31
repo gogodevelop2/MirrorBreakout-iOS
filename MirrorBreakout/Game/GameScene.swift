@@ -507,7 +507,14 @@ extension GameScene: SKPhysicsContactDelegate {
             let brick = contact.bodyA.categoryBitMask == PhysicsCategory.playerBrick ? contact.bodyA.node : contact.bodyB.node
             if let brickNode = brick as? SKSpriteNode, let index = playerBricks.firstIndex(of: brickNode) {
                 playerBricks.remove(at: index)
-                brickNode.removeFromParent()
+                
+                // Visual feedback - fade out
+                brickNode.alpha = 0.5
+                
+                // Delayed removal for physics interaction
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    brickNode.removeFromParent()
+                }
                 
                 // Player scores when their own bricks (top area) are destroyed
                 gameDelegate?.didDestroyBrick(playerScored: true)
@@ -523,7 +530,14 @@ extension GameScene: SKPhysicsContactDelegate {
             let brick = contact.bodyA.categoryBitMask == PhysicsCategory.aiBrick ? contact.bodyA.node : contact.bodyB.node
             if let brickNode = brick as? SKSpriteNode, let index = aiBricks.firstIndex(of: brickNode) {
                 aiBricks.remove(at: index)
-                brickNode.removeFromParent()
+                
+                // Visual feedback - fade out
+                brickNode.alpha = 0.5
+                
+                // Delayed removal for physics interaction
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    brickNode.removeFromParent()
+                }
                 
                 // AI scores when their own bricks (bottom area) are destroyed
                 gameDelegate?.didDestroyBrick(playerScored: false)
