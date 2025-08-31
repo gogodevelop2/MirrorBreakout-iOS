@@ -161,6 +161,10 @@ class GameScene: SKScene {
         ballSprite.physicsBody?.categoryBitMask = PhysicsCategory.ball
         ballSprite.physicsBody?.contactTestBitMask = PhysicsCategory.playerPaddle | PhysicsCategory.aiPaddle | PhysicsCategory.playerBrick | PhysicsCategory.aiBrick
         ballSprite.physicsBody?.collisionBitMask = PhysicsCategory.playerPaddle | PhysicsCategory.aiPaddle | PhysicsCategory.playerBrick | PhysicsCategory.aiBrick | PhysicsCategory.wall
+        
+        // Explicit mass setting for consistent physics calculations
+        ballSprite.physicsBody?.mass = 200.0  // 패들(1000.0)과 5:1 비율
+        
         ballSprite.physicsBody?.restitution = 1.0
         ballSprite.physicsBody?.linearDamping = 0.0
         ballSprite.physicsBody?.angularDamping = 0.0
