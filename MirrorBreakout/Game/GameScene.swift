@@ -155,6 +155,7 @@ class LayoutManager {
         GameConfig.Movement.paddleAcceleration = sceneSize.width * GameConfig.Movement.paddleAccelerationRatio
         GameConfig.Movement.paddleDeceleration = sceneSize.width * GameConfig.Movement.paddleDecelerationRatio
         GameConfig.Movement.minBallSpeed = sceneSize.width * GameConfig.Movement.minBallSpeedRatio
+        GameConfig.Movement.maxBallSpeed = sceneSize.width * GameConfig.Movement.maxBallSpeedRatio
         GameConfig.Movement.initialBallSpeed = sceneSize.width * GameConfig.Movement.initialBallSpeedRatio
     }
     
@@ -528,6 +529,13 @@ class BallManager {
                     dx: ballBody.velocity.dx * scaleFactor,
                     dy: ballBody.velocity.dy * scaleFactor
                 )
+            } else if currentSpeed > GameConfig.Movement.maxBallSpeed {
+                // Cap speed to maximum to prevent tunneling
+                let scaleFactor = GameConfig.Movement.maxBallSpeed / currentSpeed
+                ballBody.velocity = CGVector(
+                    dx: ballBody.velocity.dx * scaleFactor,
+                    dy: ballBody.velocity.dy * scaleFactor
+                )
             }
         }
     }
@@ -557,6 +565,9 @@ class PhysicsManager {
         ball.physicsBody?.linearDamping = GameConfig.Physics.linearDamping
         ball.physicsBody?.angularDamping = GameConfig.Physics.angularDamping
         ball.physicsBody?.friction = GameConfig.Physics.friction
+        
+        // Prevent tunneling at high speeds
+        ball.physicsBody?.usesPreciseCollisionDetection = true
     }
     
     static func setupPaddle(_ paddle: SKSpriteNode, isPlayer: Bool) {
@@ -609,10 +620,11 @@ struct GameConfig {
     // MARK: - Movement Settings (Ratio-based)
     struct Movement {
         // Speed ratios relative to screen dimensions
-        static let maxPaddleSpeedRatio: CGFloat = 0.96   // 96% of screen width per second (20% faster)
+        static let maxPaddleSpeedRatio: CGFloat = 1.152  // 115.2% of screen width per second (20% increase from 0.96)
         static let paddleAccelerationRatio: CGFloat = 5.0  // 500% of screen width per second² (faster response)
         static let paddleDecelerationRatio: CGFloat = 4.0  // 400% of screen width per second² (faster stop)
         static let minBallSpeedRatio: CGFloat = 0.585    // 58.5% of screen width per second (10% slower)
+        static let maxBallSpeedRatio: CGFloat = 1.2      // 120% of screen width per second (prevent tunneling)
         static let initialBallSpeedRatio: CGFloat = 0.585 // 58.5% of screen width per second (10% slower)
         
         // Calculated absolute values (updated by LayoutManager)
@@ -620,6 +632,7 @@ struct GameConfig {
         static var paddleAcceleration: CGFloat = 1200
         static var paddleDeceleration: CGFloat = 800
         static var minBallSpeed: CGFloat = 250
+        static var maxBallSpeed: CGFloat = 500
         static var initialBallSpeed: CGFloat = 250
     }
     

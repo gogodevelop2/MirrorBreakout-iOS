@@ -122,7 +122,6 @@ struct GameView: View {
                         Text("\(gameManager.countdownValue)")
                             .font(.system(size: gameAreaSize.width * 0.15, weight: .bold))
                             .foregroundColor(.white)
-                            .animation(.easeInOut(duration: 0.3), value: gameManager.countdownValue)
                     }
                 }
                 .aspectRatio(gameAspectRatio, contentMode: .fill)
@@ -130,7 +129,7 @@ struct GameView: View {
                 
                 // Touch Control Area
                 GeometryReader { controlGeometry in
-                    let touchAreaWidth = controlGeometry.size.width * 0.3  // 30% of total width
+                    let touchAreaWidth = controlGeometry.size.width * 0.5  // 50% of total width
                     let touchAreaHeight: CGFloat = 70
                     
                     ZStack {
@@ -153,7 +152,6 @@ struct GameView: View {
                                 x: isTouching ? currentTouchLocation.x : controlGeometry.size.width / 2,
                                 y: controlGeometry.size.height / 2
                             )
-                            .animation(.easeOut(duration: 0.2), value: isTouching)
                         
                         // Acceleration intensity indicator
                         if isTouching && accelerationIntensity > 0 {
@@ -235,8 +233,8 @@ struct GameView: View {
     private func handleJoystickInput(touchLocation: CGPoint, controlSize: CGSize) {
         let center = CGPoint(x: controlSize.width / 2, y: controlSize.height / 2)
         
-        // Touch area dimensions (30% width, 70px height)
-        let touchAreaWidth = controlSize.width * 0.3
+        // Touch area dimensions (50% width, 70px height)
+        let touchAreaWidth = controlSize.width * 0.5
         let touchAreaHeight: CGFloat = 70
         let touchAreaLeft = center.x - touchAreaWidth / 2
         let touchAreaRight = center.x + touchAreaWidth / 2
