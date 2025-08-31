@@ -13,50 +13,74 @@ struct GameView: View {
     @State private var accelerationIntensity: CGFloat = 0.0  // 0.0 to 1.0
     @State private var direction: CGFloat = 0.0  // -1.0 (left) to 1.0 (right)
     
+    // Menu states
+    @State private var showingMenu: Bool = false
+    
     let onGameEnd: (Bool) -> Void
     
-    // Game area aspect ratio (10:16 for portrait mobile games - width:height)
-    private let gameAspectRatio: CGFloat = 10.0 / 16.0
+    // Game area aspect ratio (10:15 for portrait mobile games - width:height)
+    private let gameAspectRatio: CGFloat = 10.0 / 15.0
     
     var body: some View {
         GeometryReader { geometry in
             VStack(spacing: 0) {
-                // Flexible top spacer
-                Spacer(minLength: 10)
+                // Reduced top spacer (slightly less than default safe area)
+                Spacer(minLength: 2)
                 
                 // Score and Info Area - minimum height
                 HStack {
                     VStack {
-                        Text("플레이어")
+                        Text("플레이어 1")
                             .font(.caption)
+                            .scaleEffect(0.8)
                             .foregroundColor(.white)
-                        Text("\(gameManager.playerScore)")
+                        Text("\(gameManager.player1Score)")
                             .font(.title2)
+                            .scaleEffect(0.8)
                             .bold()
                             .foregroundColor(.cyan)
                     }
                     
                     Spacer()
                     
-                    // Game Time
-                    Text(String(format: "%.0f", gameManager.gameTime))
-                        .font(.title3)
-                        .foregroundColor(.white)
+                    VStack(spacing: 2) {
+                        // Game Time
+                        Text(String(format: "%.0f", gameManager.gameTime))
+                            .font(.title3)
+                            .scaleEffect(0.8)
+                            .foregroundColor(.white)
+                        
+                        // Menu Button
+                        Button(action: {
+                            if gameManager.gamePhase == .playing {
+                                gameManager.pauseGame()
+                                gameScene?.pauseGame()
+                            }
+                            showingMenu = true
+                        }) {
+                            Image(systemName: "line.3.horizontal.circle")
+                                .foregroundColor(.white)
+                                .font(.system(size: 20))
+                        }
+                    }
                     
                     Spacer()
                     
                     VStack {
-                        Text("AI")
+                        Text("플레이어 2")
                             .font(.caption)
+                            .scaleEffect(0.8)
                             .foregroundColor(.white)
-                        Text("\(gameManager.aiScore)")
+                        Text("\(gameManager.player2Score)")
                             .font(.title2)
+                            .scaleEffect(0.8)
                             .bold()
                             .foregroundColor(.pink)
                     }
                 }
-                .padding()
-                .frame(minHeight: 50)
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+                .frame(minHeight: 20)
                 .background(Color.black)
                 
                 // Game Area - Fixed aspect ratio
@@ -107,9 +131,7 @@ struct GameView: View {
                 // Touch Control Area
                 GeometryReader { controlGeometry in
                     let touchAreaWidth = controlGeometry.size.width * 0.3  // 30% of total width
-                    let touchAreaHeight: CGFloat = 50
-                    let touchAreaX = (controlGeometry.size.width - touchAreaWidth) / 2
-                    let touchAreaY = (controlGeometry.size.height - touchAreaHeight) / 2
+                    let touchAreaHeight: CGFloat = 70
                     
                     ZStack {
                         // Background
@@ -154,12 +176,27 @@ struct GameView: View {
                             }
                     )
                 }
-                .frame(minHeight: 70)
+                .frame(minHeight: 90)
                 .background(Color.black)
                 
-                // Flexible bottom spacer
-                Spacer(minLength: 10)
+                // Flexible bottom spacer (more space for iPhone home indicator)
+                Spacer(minLength: 40)
             }
+        }
+        .sheet(isPresented: $showingMenu) {
+            GamePauseMenuView(
+                onContinue: {
+                    showingMenu = false
+                    if gameManager.gamePhase == .paused {
+                        gameManager.resumeGame()
+                        gameScene?.startGame()
+                    }
+                },
+                onQuit: {
+                    showingMenu = false
+                    onGameEnd(false)
+                }
+            )
         }
         .onAppear {
             gameManager.startGame()
@@ -179,7 +216,7 @@ struct GameView: View {
                 // Stop the game and navigate after delay
                 gameScene?.stopGame()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                    onGameEnd(gameManager.playerWon)
+                    onGameEnd(gameManager.player1Won)
                 }
             }
         }
@@ -198,9 +235,9 @@ struct GameView: View {
     private func handleJoystickInput(touchLocation: CGPoint, controlSize: CGSize) {
         let center = CGPoint(x: controlSize.width / 2, y: controlSize.height / 2)
         
-        // Touch area dimensions (30% width, 50px height)
+        // Touch area dimensions (30% width, 70px height)
         let touchAreaWidth = controlSize.width * 0.3
-        let touchAreaHeight: CGFloat = 50
+        let touchAreaHeight: CGFloat = 70
         let touchAreaLeft = center.x - touchAreaWidth / 2
         let touchAreaRight = center.x + touchAreaWidth / 2
         let touchAreaTop = center.y - touchAreaHeight / 2
@@ -226,13 +263,8 @@ struct GameView: View {
             direction = relativeX / maxHorizontalDistance
             direction = max(-1.0, min(1.0, direction))
             
-            // Calculate acceleration intensity with faster square root curve
-            // 80% touch position = 100% acceleration
-            let distance = abs(relativeX)
-            let normalizedDistance = distance / maxHorizontalDistance
-            let scaledDistance = normalizedDistance / 0.8  // Scale so 80% position = 1.0
-            accelerationIntensity = sqrt(scaledDistance)
-            accelerationIntensity = max(0.0, min(1.0, accelerationIntensity))
+            // Simplified: always 100% acceleration when touching
+            accelerationIntensity = 1.0
             
             // Send to game scene with analog values
             gameScene?.updatePaddleMovement(direction: direction, intensity: accelerationIntensity)
@@ -252,8 +284,60 @@ struct GameView: View {
     }
 }
 
+// MARK: - Game Pause Menu View
+struct GamePauseMenuView: View {
+    let onContinue: () -> Void
+    let onQuit: () -> Void
+    
+    var body: some View {
+        VStack(spacing: 30) {
+            Text("게임 메뉴")
+                .font(.title)
+                .foregroundColor(.white)
+                .padding(.top, 50)
+            
+            Spacer()
+            
+            VStack(spacing: 20) {
+                // Continue Button
+                Button(action: onContinue) {
+                    HStack {
+                        Image(systemName: "play.fill")
+                        Text("계속하기")
+                    }
+                    .font(.title2)
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(Color.green.opacity(0.8))
+                    .cornerRadius(10)
+                }
+                
+                // Quit Button
+                Button(action: onQuit) {
+                    HStack {
+                        Image(systemName: "xmark.circle")
+                        Text("게임 종료")
+                    }
+                    .font(.title2)
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(Color.red.opacity(0.8))
+                    .cornerRadius(10)
+                }
+            }
+            .padding(.horizontal, 40)
+            
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black.opacity(0.9))
+    }
+}
+
 #Preview {
-    GameView { won in
-        print("Game ended. Player won: \(won)")
+    GameView { player1Won in
+        print("Game ended. Player1 won: \(player1Won)")
     }
 }

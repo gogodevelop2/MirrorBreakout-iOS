@@ -35,7 +35,7 @@ struct MenuView: View {
             
             // Game Description
             VStack(spacing: 8) {
-                Text("플레이어 vs AI")
+                Text("플레이어 1 vs 플레이어 2")
                     .font(.system(size: 16))
                     .foregroundColor(.gray)
                 

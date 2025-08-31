@@ -5,10 +5,10 @@ class SimpleGameManager: ObservableObject, GameSceneDelegate {
     // MARK: - Published Properties
     @Published var gamePhase: GamePhase = .countdown
     @Published var countdownValue: Int = 3
-    @Published var playerScore: Int = 0
-    @Published var aiScore: Int = 0
+    @Published var player1Score: Int = 0
+    @Published var player2Score: Int = 0
     @Published var gameTime: Double = 0
-    @Published var playerWon: Bool = false
+    @Published var player1Won: Bool = false
     
     // MARK: - Private Properties
     private var countdownTimer: Timer?
@@ -24,10 +24,10 @@ class SimpleGameManager: ObservableObject, GameSceneDelegate {
     private func resetGame() {
         gamePhase = .countdown
         countdownValue = 3
-        playerScore = 0
-        aiScore = 0
+        player1Score = 0
+        player2Score = 0
         gameTime = 0
-        playerWon = false
+        player1Won = false
     }
     
     private func startCountdown() {
@@ -62,8 +62,8 @@ class SimpleGameManager: ObservableObject, GameSceneDelegate {
         gameTime = Date().timeIntervalSince(gameStartTime)
     }
     
-    private func endGame(playerWon: Bool) {
-        self.playerWon = playerWon
+    private func endGame(player1Won: Bool) {
+        self.player1Won = player1Won
         gamePhase = .gameOver
         gameTimer?.invalidate()
         gameTimer = nil
@@ -88,14 +88,14 @@ class SimpleGameManager: ObservableObject, GameSceneDelegate {
     // MARK: - GameSceneDelegate
     func didDestroyBrick(playerScored: Bool) {
         if playerScored {
-            playerScore += 10  // Player scores when they break their own bricks
+            player1Score += 10  // Player1 scores when they break their own bricks
         } else {
-            aiScore += 10      // AI scores when they break their own bricks
+            player2Score += 10  // Player2 scores when they break their own bricks
         }
     }
     
     func gameDidEnd(playerWon: Bool) {
-        endGame(playerWon: playerWon)
+        endGame(player1Won: playerWon)
     }
     
     // MARK: - Cleanup

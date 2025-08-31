@@ -22,12 +22,12 @@ struct ContentView: View {
                     currentView = .game
                 })
             case .game:
-                GameView(onGameEnd: { won in
-                    currentView = .gameOver(won: won)
+                GameView(onGameEnd: { player1Won in
+                    currentView = .gameOver(won: player1Won)
                 })
-            case .gameOver(let won):
+            case .gameOver(let player1Won):
                 GameOverView(
-                    playerWon: won,
+                    player1Won: player1Won,
                     onRestart: {
                         currentView = .game
                     },

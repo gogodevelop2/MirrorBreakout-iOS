@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct GameOverView: View {
-    let playerWon: Bool
+    let player1Won: Bool
     let onRestart: () -> Void
     let onMainMenu: () -> Void
     
@@ -11,11 +11,11 @@ struct GameOverView: View {
             
             // Result Message
             VStack(spacing: 20) {
-                Text(playerWon ? "승리!" : "패배!")
+                Text(player1Won ? "승리!" : "패배!")
                     .font(.system(size: 60, weight: .bold))
-                    .foregroundColor(playerWon ? .green : .red)
+                    .foregroundColor(player1Won ? .green : .red)
                 
-                Text(playerWon ? "플레이어 승리" : "AI 승리")
+                Text(player1Won ? "플레이어 1 승리" : "플레이어 2 승리")
                     .font(.system(size: 24))
                     .foregroundColor(.white)
             }
@@ -60,13 +60,13 @@ struct GameOverView: View {
         // Player Win Preview
         ZStack {
             Color.black.ignoresSafeArea()
-            GameOverView(playerWon: true, onRestart: {}, onMainMenu: {})
+            GameOverView(player1Won: true, onRestart: {}, onMainMenu: {})
         }
         
         // AI Win Preview
         ZStack {
             Color.black.ignoresSafeArea()
-            GameOverView(playerWon: false, onRestart: {}, onMainMenu: {})
+            GameOverView(player1Won: false, onRestart: {}, onMainMenu: {})
         }
     }
 }
