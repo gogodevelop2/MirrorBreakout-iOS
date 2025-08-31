@@ -226,7 +226,7 @@ class GameScene: SKScene {
         brick.physicsBody = SKPhysicsBody(rectangleOf: brick.size)
         brick.physicsBody?.isDynamic = true
         brick.physicsBody?.affectedByGravity = false
-        brick.physicsBody?.mass = 3000.0  // Very heavy for natural speed reduction
+        brick.physicsBody?.mass = 5000.0  // Even heavier for better stability
         brick.physicsBody?.categoryBitMask = isPlayerTarget ? PhysicsCategory.playerBrick : PhysicsCategory.aiBrick
         brick.physicsBody?.contactTestBitMask = PhysicsCategory.ball
         brick.physicsBody?.collisionBitMask = PhysicsCategory.ball | PhysicsCategory.playerBrick | PhysicsCategory.aiBrick | PhysicsCategory.wall
