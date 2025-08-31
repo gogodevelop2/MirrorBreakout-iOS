@@ -66,10 +66,29 @@ class GameScene: SKScene {
     }
     
     private func createPaddle(isPlayer: Bool) -> SKSpriteNode {
-        let paddle = SKSpriteNode(color: isPlayer ? .cyan : .systemPink, size: CGSize(width: 80, height: 12))
+        // 80% width reduction: 80 * 0.8 = 64
+        let paddleWidth: CGFloat = 64
+        let paddleHeight: CGFloat = 12
+        let cornerRadius: CGFloat = 6  // Half of height for rounded ends
         
-        // Physics Body with controlled dynamics
-        paddle.physicsBody = SKPhysicsBody(rectangleOf: paddle.size)
+        // Create rounded rectangle paddle
+        let paddleShape = SKShapeNode(rect: CGRect(x: -paddleWidth/2, y: -paddleHeight/2, width: paddleWidth, height: paddleHeight), cornerRadius: cornerRadius)
+        paddleShape.fillColor = isPlayer ? .cyan : .systemPink
+        paddleShape.strokeColor = paddleShape.fillColor
+        paddleShape.lineWidth = 0
+        
+        // Convert to SKSpriteNode for consistency
+        let paddle = SKSpriteNode(texture: nil, size: CGSize(width: paddleWidth, height: paddleHeight))
+        paddle.addChild(paddleShape)
+        
+        // Physics Body with rounded shape - use multiple circles for better rounded physics
+        let physicsBody = SKPhysicsBody(rectangleOf: CGSize(width: paddleWidth - cornerRadius, height: paddleHeight))
+        
+        // Add rounded ends with small circles
+        let leftCircle = SKPhysicsBody(circleOfRadius: paddleHeight/2, center: CGPoint(x: -paddleWidth/2 + cornerRadius/2, y: 0))
+        let rightCircle = SKPhysicsBody(circleOfRadius: paddleHeight/2, center: CGPoint(x: paddleWidth/2 - cornerRadius/2, y: 0))
+        
+        paddle.physicsBody = SKPhysicsBody(bodies: [physicsBody, leftCircle, rightCircle])
         paddle.physicsBody?.isDynamic = true
         
         // Control settings for stable paddle behavior
@@ -122,18 +141,27 @@ class GameScene: SKScene {
     }
     
     private func createBall() -> SKSpriteNode {
-        let ball = SKSpriteNode(color: .white, size: CGSize(width: 16, height: 16))
+        // Create a perfect circle instead of square
+        let ballRadius: CGFloat = 8
+        let ball = SKShapeNode(circleOfRadius: ballRadius)
+        ball.fillColor = .white
+        ball.strokeColor = .white
+        ball.lineWidth = 0
         
-        ball.physicsBody = SKPhysicsBody(circleOfRadius: 8)
-        ball.physicsBody?.categoryBitMask = PhysicsCategory.ball
-        ball.physicsBody?.contactTestBitMask = PhysicsCategory.playerPaddle | PhysicsCategory.aiPaddle | PhysicsCategory.playerBrick | PhysicsCategory.aiBrick
-        ball.physicsBody?.collisionBitMask = PhysicsCategory.playerPaddle | PhysicsCategory.aiPaddle | PhysicsCategory.playerBrick | PhysicsCategory.aiBrick | PhysicsCategory.wall
-        ball.physicsBody?.restitution = 1.0
-        ball.physicsBody?.linearDamping = 0.0
-        ball.physicsBody?.angularDamping = 0.0
-        ball.physicsBody?.friction = 0.0
+        // Convert to SKSpriteNode for consistency with existing code
+        let ballSprite = SKSpriteNode(texture: nil, size: CGSize(width: ballRadius * 2, height: ballRadius * 2))
+        ballSprite.addChild(ball)
         
-        return ball
+        ballSprite.physicsBody = SKPhysicsBody(circleOfRadius: ballRadius)
+        ballSprite.physicsBody?.categoryBitMask = PhysicsCategory.ball
+        ballSprite.physicsBody?.contactTestBitMask = PhysicsCategory.playerPaddle | PhysicsCategory.aiPaddle | PhysicsCategory.playerBrick | PhysicsCategory.aiBrick
+        ballSprite.physicsBody?.collisionBitMask = PhysicsCategory.playerPaddle | PhysicsCategory.aiPaddle | PhysicsCategory.playerBrick | PhysicsCategory.aiBrick | PhysicsCategory.wall
+        ballSprite.physicsBody?.restitution = 1.0
+        ballSprite.physicsBody?.linearDamping = 0.0
+        ballSprite.physicsBody?.angularDamping = 0.0
+        ballSprite.physicsBody?.friction = 0.0
+        
+        return ballSprite
     }
     
     private func setInitialBallVelocity(ball: SKSpriteNode, movingUp: Bool) {
