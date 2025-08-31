@@ -229,7 +229,7 @@ class GameScene: SKScene {
         brick.physicsBody?.mass = 3000.0  // Very heavy for natural speed reduction
         brick.physicsBody?.categoryBitMask = isPlayerTarget ? PhysicsCategory.playerBrick : PhysicsCategory.aiBrick
         brick.physicsBody?.contactTestBitMask = PhysicsCategory.ball
-        brick.physicsBody?.collisionBitMask = PhysicsCategory.ball
+        brick.physicsBody?.collisionBitMask = PhysicsCategory.ball | PhysicsCategory.playerBrick | PhysicsCategory.aiBrick
         brick.physicsBody?.restitution = 1.0
         
         return brick
