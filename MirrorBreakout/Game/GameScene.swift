@@ -103,7 +103,7 @@ class GameScene: SKScene {
         
         paddle.physicsBody?.categoryBitMask = isPlayer ? PhysicsCategory.playerPaddle : PhysicsCategory.aiPaddle
         paddle.physicsBody?.contactTestBitMask = PhysicsCategory.ball
-        paddle.physicsBody?.collisionBitMask = 0  // Disable automatic collision - use custom physics
+        paddle.physicsBody?.collisionBitMask = PhysicsCategory.ball
         paddle.physicsBody?.restitution = 1.0
         
         return paddle
@@ -160,7 +160,7 @@ class GameScene: SKScene {
         ballSprite.physicsBody = SKPhysicsBody(circleOfRadius: ballRadius)
         ballSprite.physicsBody?.categoryBitMask = PhysicsCategory.ball
         ballSprite.physicsBody?.contactTestBitMask = PhysicsCategory.playerPaddle | PhysicsCategory.aiPaddle | PhysicsCategory.playerBrick | PhysicsCategory.aiBrick
-        ballSprite.physicsBody?.collisionBitMask = PhysicsCategory.playerBrick | PhysicsCategory.aiBrick | PhysicsCategory.wall  // No paddle collision - use custom physics
+        ballSprite.physicsBody?.collisionBitMask = PhysicsCategory.playerPaddle | PhysicsCategory.aiPaddle | PhysicsCategory.playerBrick | PhysicsCategory.aiBrick | PhysicsCategory.wall
         
         // Explicit mass setting for consistent physics calculations
         ballSprite.physicsBody?.mass = 200.0  // 패들(1000.0)과 5:1 비율
@@ -476,52 +476,6 @@ class GameScene: SKScene {
         }
     }
     
-    // MARK: - Custom Ball-Paddle Physics
-    private func handleBallPaddleCollision(contact: SKPhysicsContact, isPlayerPaddle: Bool) {
-        // Identify ball and paddle from contact
-        let ball: SKSpriteNode
-        let paddle: SKSpriteNode
-        
-        if contact.bodyA.categoryBitMask == PhysicsCategory.ball {
-            ball = contact.bodyA.node as! SKSpriteNode
-            paddle = contact.bodyB.node as! SKSpriteNode
-        } else {
-            ball = contact.bodyB.node as! SKSpriteNode
-            paddle = contact.bodyA.node as! SKSpriteNode
-        }
-        
-        guard let ballBody = ball.physicsBody, let paddleBody = paddle.physicsBody else { return }
-        
-        // Calculate collision point relative to paddle center
-        let paddleCenter = paddle.position
-        let ballCenter = ball.position
-        let relativeContactX = ballCenter.x - paddleCenter.x
-        let paddleHalfWidth = paddle.size.width / 2
-        
-        // Normalize contact point (-1.0 to 1.0, where 0 is center)
-        let normalizedContact = max(-1.0, min(1.0, relativeContactX / paddleHalfWidth))
-        
-        // Breakout-style physics: angle based on contact position
-        let maxAngle: CGFloat = .pi / 3  // 60 degrees max
-        let bounceAngle = normalizedContact * maxAngle
-        
-        // Determine base speed (maintain energy, add paddle momentum)
-        let currentSpeed = sqrt(ballBody.velocity.dx * ballBody.velocity.dx + ballBody.velocity.dy * ballBody.velocity.dy)
-        let baseSpeed = max(250.0, currentSpeed) // Minimum speed to keep game alive
-        
-        // Add paddle momentum effect
-        let paddleVelocity = isPlayerPaddle ? currentPaddleVelocity : paddleBody.velocity.dx
-        let momentumBonus = paddleVelocity * 0.3 // 30% of paddle velocity transfers to ball
-        let finalSpeed = baseSpeed + abs(momentumBonus) * 0.5 // Speed boost from paddle movement
-        
-        // Calculate new velocity
-        let newVelocityX = sin(bounceAngle) * finalSpeed + momentumBonus
-        let newVelocityY = abs(cos(bounceAngle)) * finalSpeed * (isPlayerPaddle ? 1 : -1) // Direction depends on paddle
-        
-        // Override SpriteKit's automatic collision response
-        ballBody.velocity = CGVector(dx: newVelocityX, dy: newVelocityY)
-    }
-    
 }
 
 // MARK: - Contact Delegate
@@ -543,16 +497,6 @@ extension GameScene: SKPhysicsContactDelegate {
                     gameDelegate?.gameDidEnd(playerWon: true) // Player wins when all their target bricks are destroyed
                 }
             }
-        }
-        
-        // Ball hit player paddle - custom physics
-        if contactMask == PhysicsCategory.ball | PhysicsCategory.playerPaddle {
-            handleBallPaddleCollision(contact: contact, isPlayerPaddle: true)
-        }
-        
-        // Ball hit AI paddle - custom physics
-        if contactMask == PhysicsCategory.ball | PhysicsCategory.aiPaddle {
-            handleBallPaddleCollision(contact: contact, isPlayerPaddle: false)
         }
         
         // Ball hit AI target brick (bottom area - pink)
