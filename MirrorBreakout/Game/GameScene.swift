@@ -18,7 +18,12 @@ class GameScene: SKScene {
     // MARK: - Input State
     private var isMovingLeft = false
     private var isMovingRight = false
-    private let paddleSpeed: CGFloat = 300 // points per second
+    
+    // MARK: - Paddle Movement Physics
+    private let maxPaddleSpeed: CGFloat = 300 // maximum points per second
+    private let paddleAcceleration: CGFloat = 1200 // points per second squared
+    private let paddleDeceleration: CGFloat = 800 // points per second squared (friction/drag)
+    private var currentPaddleVelocity: CGFloat = 0 // current velocity
     
     // MARK: - Physics Categories
     struct PhysicsCategory {
@@ -286,6 +291,7 @@ class GameScene: SKScene {
         ball2.physicsBody?.velocity = CGVector.zero
         aiPaddle.physicsBody?.velocity = CGVector.zero
         playerPaddle.physicsBody?.velocity = CGVector.zero
+        currentPaddleVelocity = 0  // Reset paddle acceleration state
     }
     
     // MARK: - Input Handling
@@ -318,16 +324,47 @@ class GameScene: SKScene {
     private func updatePaddleMovement() {
         guard let paddleBody = playerPaddle.physicsBody else { return }
         
-        // Velocity-based movement (now possible with isDynamic = true)
-        var velocityX: CGFloat = 0
-        if isMovingLeft {
-            velocityX = -paddleSpeed
-        }
-        if isMovingRight {
-            velocityX = paddleSpeed
+        // Calculate target velocity based on input
+        var targetVelocity: CGFloat = 0
+        if isMovingLeft && isMovingRight {
+            // Both pressed: no movement (or last pressed wins)
+            targetVelocity = 0
+        } else if isMovingLeft {
+            targetVelocity = -maxPaddleSpeed
+        } else if isMovingRight {
+            targetVelocity = maxPaddleSpeed
+        } else {
+            // No input: decelerate to stop
+            targetVelocity = 0
         }
         
-        paddleBody.velocity = CGVector(dx: velocityX, dy: 0)
+        // Apply acceleration/deceleration physics
+        let deltaTime: CGFloat = 1.0 / 60.0  // Assuming 60 FPS
+        
+        if targetVelocity == 0 {
+            // Decelerate to stop
+            if currentPaddleVelocity > 0 {
+                currentPaddleVelocity = max(0, currentPaddleVelocity - paddleDeceleration * deltaTime)
+            } else if currentPaddleVelocity < 0 {
+                currentPaddleVelocity = min(0, currentPaddleVelocity + paddleDeceleration * deltaTime)
+            }
+        } else {
+            // Accelerate toward target velocity
+            let velocityDifference = targetVelocity - currentPaddleVelocity
+            let accelerationStep = paddleAcceleration * deltaTime
+            
+            if abs(velocityDifference) <= accelerationStep {
+                // Close enough to target velocity
+                currentPaddleVelocity = targetVelocity
+            } else {
+                // Accelerate toward target
+                let direction: CGFloat = velocityDifference > 0 ? 1 : -1
+                currentPaddleVelocity += direction * accelerationStep
+            }
+        }
+        
+        // Apply the calculated velocity
+        paddleBody.velocity = CGVector(dx: currentPaddleVelocity, dy: 0)
         
         // Ensure paddle stays at correct Y position (prevent any Y-axis drift)
         let targetY = size.height / 2 + 20  // Player paddle Y position
@@ -336,14 +373,16 @@ class GameScene: SKScene {
             paddleBody.velocity.dy = 0
         }
         
-        // Constrain paddle to screen bounds
+        // Constrain paddle to screen bounds and stop velocity when hitting walls
         let halfWidth = playerPaddle.size.width / 2
         if playerPaddle.position.x < halfWidth {
             playerPaddle.position.x = halfWidth
-            paddleBody.velocity.dx = 0
+            currentPaddleVelocity = max(0, currentPaddleVelocity) // Only allow rightward movement
+            paddleBody.velocity.dx = currentPaddleVelocity
         } else if playerPaddle.position.x > size.width - halfWidth {
             playerPaddle.position.x = size.width - halfWidth
-            paddleBody.velocity.dx = 0
+            currentPaddleVelocity = min(0, currentPaddleVelocity) // Only allow leftward movement
+            paddleBody.velocity.dx = currentPaddleVelocity
         }
     }
     
