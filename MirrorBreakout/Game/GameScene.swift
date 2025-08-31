@@ -86,14 +86,8 @@ class GameScene: SKScene {
         let paddle = SKSpriteNode(texture: nil, size: CGSize(width: paddleWidth, height: paddleHeight))
         paddle.addChild(paddleShape)
         
-        // Physics Body with rounded shape - use multiple circles for better rounded physics
-        let physicsBody = SKPhysicsBody(rectangleOf: CGSize(width: paddleWidth - cornerRadius, height: paddleHeight))
-        
-        // Add rounded ends with small circles
-        let leftCircle = SKPhysicsBody(circleOfRadius: paddleHeight/2, center: CGPoint(x: -paddleWidth/2 + cornerRadius/2, y: 0))
-        let rightCircle = SKPhysicsBody(circleOfRadius: paddleHeight/2, center: CGPoint(x: paddleWidth/2 - cornerRadius/2, y: 0))
-        
-        paddle.physicsBody = SKPhysicsBody(bodies: [physicsBody, leftCircle, rightCircle])
+        // Single rounded rectangle physics body
+        paddle.physicsBody = SKPhysicsBody(rectangleOf: CGSize(width: paddleWidth, height: paddleHeight))
         paddle.physicsBody?.isDynamic = true
         
         // Control settings for stable paddle behavior
