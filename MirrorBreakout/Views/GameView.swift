@@ -4,19 +4,27 @@ import SpriteKit
 struct GameView: View {
     @StateObject private var gameManager = SimpleGameManager()
     @State private var gameScene: GameScene?
+    @State private var gameAreaSize: CGSize = .zero
     
-    // Touch control states
-    @State private var isMovingLeft = false
-    @State private var isMovingRight = false
+    // Joystick control states
+    @State private var touchCenter: CGPoint = .zero
+    @State private var currentTouchLocation: CGPoint = .zero
+    @State private var isTouching: Bool = false
+    @State private var accelerationIntensity: CGFloat = 0.0  // 0.0 to 1.0
+    @State private var direction: CGFloat = 0.0  // -1.0 (left) to 1.0 (right)
     
     let onGameEnd: (Bool) -> Void
     
+    // Game area aspect ratio (10:16 for portrait mobile games - width:height)
+    private let gameAspectRatio: CGFloat = 10.0 / 16.0
+    
     var body: some View {
         GeometryReader { geometry in
-            let gameAreaHeight = geometry.size.height - 140 // 60px score + 80px controls
-            
             VStack(spacing: 0) {
-                // Score and Info Area
+                // Flexible top spacer
+                Spacer(minLength: 10)
+                
+                // Score and Info Area - minimum height
                 HStack {
                     VStack {
                         Text("플레이어")
@@ -48,10 +56,10 @@ struct GameView: View {
                     }
                 }
                 .padding()
-                .frame(height: 60)
+                .frame(minHeight: 50)
                 .background(Color.black)
                 
-                // Game Area - SpriteKit Scene
+                // Game Area - Fixed aspect ratio
                 ZStack {
                     // Gradient Background
                     LinearGradient(
@@ -66,65 +74,90 @@ struct GameView: View {
                     
                     // SpriteKit View
                     SpriteView(scene: gameScene ?? SKScene())
-                        .frame(height: gameAreaHeight)
-                        .onAppear {
-                            setupGameScene(size: CGSize(width: geometry.size.width, height: gameAreaHeight))
-                        }
+                        .background(
+                            GeometryReader { gameGeometry in
+                                Color.clear
+                                    .onAppear {
+                                        let newSize = gameGeometry.size
+                                        if gameAreaSize != newSize {
+                                            gameAreaSize = newSize
+                                            setupGameScene(size: newSize)
+                                        }
+                                    }
+                                    .onChange(of: gameGeometry.size) { _, newSize in
+                                        if gameAreaSize != newSize {
+                                            gameAreaSize = newSize
+                                            setupGameScene(size: newSize)
+                                        }
+                                    }
+                            }
+                        )
                     
                     // Countdown overlay
                     if gameManager.gamePhase == .countdown {
                         Text("\(gameManager.countdownValue)")
-                            .font(.system(size: 80, weight: .bold))
+                            .font(.system(size: gameAreaSize.width * 0.15, weight: .bold))
                             .foregroundColor(.white)
                             .animation(.easeInOut(duration: 0.3), value: gameManager.countdownValue)
                     }
                 }
-                .frame(height: gameAreaHeight)
+                .aspectRatio(gameAspectRatio, contentMode: .fill)
+                .frame(maxWidth: .infinity)
                 
-                // Touch Control Area
-                HStack(spacing: 0) {
-                    // Left touch area
-                    Rectangle()
-                        .fill(Color.blue.opacity(isMovingLeft ? 0.6 : 0.3))
-                        .overlay(
-                            Image(systemName: "arrow.left")
-                                .font(.system(size: 24, weight: .bold))
+                // Joystick Control Area
+                GeometryReader { controlGeometry in
+                    ZStack {
+                        // Background
+                        Rectangle()
+                            .fill(Color.gray.opacity(0.3))
+                        
+                        // Center indicator
+                        Circle()
+                            .fill(Color.white.opacity(0.8))
+                            .frame(width: 20, height: 20)
+                            .position(x: controlGeometry.size.width / 2, y: controlGeometry.size.height / 2)
+                        
+                        // Touch position indicator
+                        if isTouching {
+                            Circle()
+                                .fill(Color.cyan)
+                                .frame(width: 16, height: 16)
+                                .position(currentTouchLocation)
+                            
+                            // Connection line
+                            Path { path in
+                                path.move(to: CGPoint(x: controlGeometry.size.width / 2, y: controlGeometry.size.height / 2))
+                                path.addLine(to: currentTouchLocation)
+                            }
+                            .stroke(Color.white.opacity(0.6), lineWidth: 2)
+                        }
+                        
+                        // Acceleration intensity indicator
+                        if isTouching && accelerationIntensity > 0 {
+                            Text(String(format: "%.0f%%", accelerationIntensity * 100))
+                                .font(.system(size: 14, weight: .bold))
                                 .foregroundColor(.white)
-                                .scaleEffect(isMovingLeft ? 1.2 : 1.0)
-                        )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .simultaneousGesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { _ in
-                                    startMovingLeft()
-                                }
-                                .onEnded { _ in
-                                    stopMovingLeft()
-                                }
-                        )
-                    
-                    // Right touch area
-                    Rectangle()
-                        .fill(Color.red.opacity(isMovingRight ? 0.6 : 0.3))
-                        .overlay(
-                            Image(systemName: "arrow.right")
-                                .font(.system(size: 24, weight: .bold))
-                                .foregroundColor(.white)
-                                .scaleEffect(isMovingRight ? 1.2 : 1.0)
-                        )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .simultaneousGesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { _ in
-                                    startMovingRight()
-                                }
-                                .onEnded { _ in
-                                    stopMovingRight()
-                                }
-                        )
+                                .position(x: controlGeometry.size.width / 2, y: 20)
+                        }
+                    }
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                handleJoystickInput(
+                                    touchLocation: value.location,
+                                    controlSize: controlGeometry.size
+                                )
+                            }
+                            .onEnded { _ in
+                                stopJoystickInput()
+                            }
+                    )
                 }
-                .frame(height: 80)
+                .frame(minHeight: 70)
                 .background(Color.black)
+                
+                // Flexible bottom spacer
+                Spacer(minLength: 10)
             }
         }
         .onAppear {
@@ -160,28 +193,41 @@ struct GameView: View {
         gameScene = scene
     }
     
-    // MARK: - Touch Control Methods  
-    private func startMovingLeft() {
-        guard !isMovingLeft else { return }
-        isMovingLeft = true
-        // Allow paddle movement even during countdown
-        gameScene?.startMovingLeft()
+    // MARK: - Joystick Control Methods
+    private func handleJoystickInput(touchLocation: CGPoint, controlSize: CGSize) {
+        let center = CGPoint(x: controlSize.width / 2, y: controlSize.height / 2)
+        
+        // Store touch state
+        isTouching = true
+        currentTouchLocation = touchLocation
+        touchCenter = center
+        
+        // Calculate distance and direction
+        let deltaX = touchLocation.x - center.x
+        let deltaY = touchLocation.y - center.y
+        let distance = sqrt(deltaX * deltaX + deltaY * deltaY)
+        
+        // Maximum effective distance (radius of control area)
+        let maxDistance = min(controlSize.width, controlSize.height) / 2
+        
+        // Calculate direction (-1.0 to 1.0, left to right)
+        direction = deltaX / maxDistance
+        direction = max(-1.0, min(1.0, direction)) // Clamp to [-1, 1]
+        
+        // Calculate acceleration intensity (0.0 to 1.0)
+        accelerationIntensity = min(distance / maxDistance, 1.0)
+        
+        // Send to game scene with analog values
+        gameScene?.updatePaddleMovement(direction: direction, intensity: accelerationIntensity)
     }
     
-    private func stopMovingLeft() {
-        isMovingLeft = false
-        gameScene?.stopMovingLeft()
-    }
-    
-    private func startMovingRight() {
-        guard !isMovingRight else { return }
-        isMovingRight = true
-        gameScene?.startMovingRight()
-    }
-    
-    private func stopMovingRight() {
-        isMovingRight = false
-        gameScene?.stopMovingRight()
+    private func stopJoystickInput() {
+        isTouching = false
+        direction = 0.0
+        accelerationIntensity = 0.0
+        
+        // Stop paddle movement
+        gameScene?.stopPaddleMovement()
     }
 }
 
