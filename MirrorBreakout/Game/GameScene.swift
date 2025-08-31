@@ -186,7 +186,7 @@ class GameScene: SKScene {
         let gap: CGFloat = 3
         let rows = 6
         let cols = 7
-        let edgeMargin: CGFloat = 30
+        let edgeMargin: CGFloat = 15  // Reduced by 50% for closer to edge placement
         
         let totalWidth = CGFloat(cols) * brickSize.width + CGFloat(cols - 1) * gap
         let startX = (size.width - totalWidth) / 2
