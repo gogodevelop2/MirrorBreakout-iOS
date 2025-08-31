@@ -104,40 +104,41 @@ struct GameView: View {
                 .aspectRatio(gameAspectRatio, contentMode: .fill)
                 .frame(maxWidth: .infinity)
                 
-                // Joystick Control Area
+                // Touch Control Area
                 GeometryReader { controlGeometry in
+                    let touchAreaWidth = controlGeometry.size.width * 0.3  // 30% of total width
+                    let touchAreaHeight: CGFloat = 50
+                    let touchAreaX = (controlGeometry.size.width - touchAreaWidth) / 2
+                    let touchAreaY = (controlGeometry.size.height - touchAreaHeight) / 2
+                    
                     ZStack {
                         // Background
                         Rectangle()
-                            .fill(Color.gray.opacity(0.3))
+                            .fill(Color.gray.opacity(0.2))
                         
-                        // Center indicator
-                        Circle()
-                            .fill(Color.white.opacity(0.8))
-                            .frame(width: 20, height: 20)
+                        // Touch control area (rounded rectangle border)
+                        RoundedRectangle(cornerRadius: 25)
+                            .stroke(Color.white.opacity(0.6), lineWidth: 2)
+                            .fill(Color.gray.opacity(0.1))
+                            .frame(width: touchAreaWidth, height: touchAreaHeight)
                             .position(x: controlGeometry.size.width / 2, y: controlGeometry.size.height / 2)
                         
-                        // Touch position indicator
-                        if isTouching {
-                            Circle()
-                                .fill(Color.cyan)
-                                .frame(width: 16, height: 16)
-                                .position(currentTouchLocation)
-                            
-                            // Connection line
-                            Path { path in
-                                path.move(to: CGPoint(x: controlGeometry.size.width / 2, y: controlGeometry.size.height / 2))
-                                path.addLine(to: currentTouchLocation)
-                            }
-                            .stroke(Color.white.opacity(0.6), lineWidth: 2)
-                        }
+                        // Touch position indicator (starts at center)
+                        Circle()
+                            .fill(Color.cyan)
+                            .frame(width: 20, height: 20)
+                            .position(
+                                x: isTouching ? currentTouchLocation.x : controlGeometry.size.width / 2,
+                                y: controlGeometry.size.height / 2
+                            )
+                            .animation(.easeOut(duration: 0.2), value: isTouching)
                         
                         // Acceleration intensity indicator
                         if isTouching && accelerationIntensity > 0 {
                             Text(String(format: "%.0f%%", accelerationIntensity * 100))
                                 .font(.system(size: 14, weight: .bold))
                                 .foregroundColor(.white)
-                                .position(x: controlGeometry.size.width / 2, y: 20)
+                                .position(x: controlGeometry.size.width / 2, y: 15)
                         }
                     }
                     .simultaneousGesture(
@@ -193,38 +194,58 @@ struct GameView: View {
         gameScene = scene
     }
     
-    // MARK: - Joystick Control Methods
+    // MARK: - Touch Control Methods
     private func handleJoystickInput(touchLocation: CGPoint, controlSize: CGSize) {
         let center = CGPoint(x: controlSize.width / 2, y: controlSize.height / 2)
         
-        // Store touch state
-        isTouching = true
-        currentTouchLocation = touchLocation
-        touchCenter = center
+        // Touch area dimensions (30% width, 50px height)
+        let touchAreaWidth = controlSize.width * 0.3
+        let touchAreaHeight: CGFloat = 50
+        let touchAreaLeft = center.x - touchAreaWidth / 2
+        let touchAreaRight = center.x + touchAreaWidth / 2
+        let touchAreaTop = center.y - touchAreaHeight / 2
+        let touchAreaBottom = center.y + touchAreaHeight / 2
         
-        // Calculate distance and direction
-        let deltaX = touchLocation.x - center.x
-        let deltaY = touchLocation.y - center.y
-        let distance = sqrt(deltaX * deltaX + deltaY * deltaY)
+        // Check if touch is within the touch area
+        let isWithinTouchArea = touchLocation.x >= touchAreaLeft && 
+                               touchLocation.x <= touchAreaRight &&
+                               touchLocation.y >= touchAreaTop && 
+                               touchLocation.y <= touchAreaBottom
         
-        // Maximum effective distance (radius of control area)
-        let maxDistance = min(controlSize.width, controlSize.height) / 2
-        
-        // Calculate direction (-1.0 to 1.0, left to right)
-        direction = deltaX / maxDistance
-        direction = max(-1.0, min(1.0, direction)) // Clamp to [-1, 1]
-        
-        // Calculate acceleration intensity (0.0 to 1.0)
-        accelerationIntensity = min(distance / maxDistance, 1.0)
-        
-        // Send to game scene with analog values
-        gameScene?.updatePaddleMovement(direction: direction, intensity: accelerationIntensity)
+        if isWithinTouchArea {
+            // Store touch state
+            isTouching = true
+            touchCenter = center
+            currentTouchLocation = touchLocation
+            
+            // Calculate direction and intensity based on horizontal position within touch area
+            let relativeX = touchLocation.x - center.x  // Distance from center
+            let maxHorizontalDistance = touchAreaWidth / 2
+            
+            // Calculate direction (-1.0 to 1.0, left to right)
+            direction = relativeX / maxHorizontalDistance
+            direction = max(-1.0, min(1.0, direction))
+            
+            // Calculate acceleration intensity with faster square root curve
+            // 80% touch position = 100% acceleration
+            let distance = abs(relativeX)
+            let normalizedDistance = distance / maxHorizontalDistance
+            let scaledDistance = normalizedDistance / 0.8  // Scale so 80% position = 1.0
+            accelerationIntensity = sqrt(scaledDistance)
+            accelerationIntensity = max(0.0, min(1.0, accelerationIntensity))
+            
+            // Send to game scene with analog values
+            gameScene?.updatePaddleMovement(direction: direction, intensity: accelerationIntensity)
+        }
     }
     
     private func stopJoystickInput() {
         isTouching = false
         direction = 0.0
         accelerationIntensity = 0.0
+        
+        // Reset touch location to center (will animate back)
+        // currentTouchLocation will be ignored when isTouching is false
         
         // Stop paddle movement
         gameScene?.stopPaddleMovement()
