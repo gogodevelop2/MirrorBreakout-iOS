@@ -24,6 +24,18 @@ import SwiftUI
  WIN CONDITION:
  - First player to destroy all their own bricks wins
  - NOT about destroying opponent's bricks - focus on your own area
+ 
+ SPECIAL BALL SPLIT RULE:
+ - After 10 seconds of gameplay, check which player has higher score
+ - One ball in the leading player's area will split into 2 balls (total becomes 3)
+ - If both balls are in same area, only one of them splits
+ - This adds strategic pressure and dynamic gameplay changes
+ 
+ BRICK REGENERATION RULE:
+ - 10 seconds after ball split (20 seconds total), brick regeneration begins
+ - Every 5 seconds, one new brick spawns randomly in empty brick positions
+ - Regenerated bricks appear in both player areas to maintain balance
+ - This prevents games from becoming too easy and extends gameplay
  */
 
 // MARK: - Physics Categories
@@ -647,8 +659,8 @@ struct GameConfig {
     struct Movement {
         // Speed ratios relative to screen dimensions
         static let maxPaddleSpeedRatio: CGFloat = 1.152  // 115.2% of screen width per second (20% increase from 0.96)
-        static let paddleAccelerationRatio: CGFloat = 5.0  // 500% of screen width per second² (faster response)
-        static let paddleDecelerationRatio: CGFloat = 4.0  // 400% of screen width per second² (faster stop)
+        static let paddleAccelerationRatio: CGFloat = 11.52  // 1152% of screen width per second² (0.1s to max speed)
+        static let paddleDecelerationRatio: CGFloat = 11.52  // 1152% of screen width per second² (same as acceleration)
         static let minBallSpeedRatio: CGFloat = 0.585    // 58.5% of screen width per second (10% slower)
         static let maxBallSpeedRatio: CGFloat = 1.2      // 120% of screen width per second (prevent tunneling)
         static let initialBallSpeedRatio: CGFloat = 0.585 // 58.5% of screen width per second (10% slower)
@@ -697,6 +709,20 @@ struct GameConfig {
         static let paddleCornerRadius: CGFloat = 6
     }
     
+    // MARK: - Ball Split Settings
+    struct BallSplit {
+        static let triggerTimeSeconds: TimeInterval = 10.0  // 10 seconds after game start
+        static let splitAngleOffset: CGFloat = 20.0         // Degrees offset for new ball
+        static let maxBallCount: Int = 3                    // Maximum balls allowed
+    }
+    
+    // MARK: - Brick Regeneration Settings
+    struct BrickRegen {
+        static let startDelayAfterSplit: TimeInterval = 10.0  // 10 seconds after ball split
+        static let regenerationInterval: TimeInterval = 5.0   // Every 5 seconds
+        static let maxBricksPerArea: Int = 42                 // 6 rows × 7 cols = 42 per area
+    }
+    
     // UI settings removed - now handled by SwiftUI with flexible layout
 }
 
@@ -714,8 +740,22 @@ class GameScene: SKScene {
     private var player2Paddle: SKSpriteNode!  // Player2 paddle (bottom)
     private var ball1: SKSpriteNode!          // Free ball (no ownership)
     private var ball2: SKSpriteNode!          // Free ball (no ownership)
+    private var ball3: SKSpriteNode?          // Additional ball from split
     private var player1Bricks: [SKSpriteNode] = []  // Player1's target bricks (top area)
     private var player2Bricks: [SKSpriteNode] = []  // Player2's target bricks (bottom area)
+    
+    // MARK: - Brick Grid Tracking
+    private var player1BrickGrid: [[Bool]] = []  // Track occupied positions in Player1 area
+    private var player2BrickGrid: [[Bool]] = []  // Track occupied positions in Player2 area
+    
+    // MARK: - Ball Split System
+    private var gameStartTime: TimeInterval = 0
+    private var ballSplitTriggered: Bool = false
+    private var ballSplitTime: TimeInterval = 0
+    
+    // MARK: - Brick Regeneration System
+    private var brickRegenStarted: Bool = false
+    private var lastBrickRegenTime: TimeInterval = 0
     
     // MARK: - Game State Communication
     weak var gameDelegate: GameSceneDelegate?
@@ -819,6 +859,12 @@ class GameScene: SKScene {
     
     
     private func createBricks() {
+        // Initialize brick grids (rows x cols)
+        let rows = GameConfig.Layout.brickRows
+        let cols = GameConfig.Layout.brickCols
+        player1BrickGrid = Array(repeating: Array(repeating: true, count: cols), count: rows)
+        player2BrickGrid = Array(repeating: Array(repeating: true, count: cols), count: rows)
+        
         // Player1 Target Bricks (top area - player1 needs to destroy these)
         let player1BrickPositions = layoutManager.getBrickPositions(isPlayer1Target: true)
         for position in player1BrickPositions {
@@ -863,6 +909,11 @@ class GameScene: SKScene {
     // MARK: - Game Control
     func startGame() {
         isGamePlaying = true
+        gameStartTime = CACurrentMediaTime()  // Record game start time
+        ballSplitTriggered = false
+        ballSplitTime = 0
+        brickRegenStarted = false
+        lastBrickRegenTime = 0
         ballManager.setInitialVelocity(ball: ball1, movingUp: false)  // Ball 1 (Player2/AI side) moves toward Player2 bricks (down)
         ballManager.setInitialVelocity(ball: ball2, movingUp: true)   // Ball 2 (player side) moves toward player bricks (up)
     }
@@ -880,8 +931,190 @@ class GameScene: SKScene {
         isGamePlaying = false
         ball1.physicsBody?.velocity = CGVector.zero
         ball2.physicsBody?.velocity = CGVector.zero
+        ball3?.physicsBody?.velocity = CGVector.zero
         player2Paddle.physicsBody?.velocity = CGVector.zero
         player1Paddle.physicsBody?.velocity = CGVector.zero
+    }
+    
+    // MARK: - Ball Split System
+    private func checkBallSplitCondition() {
+        // Only trigger once after 10 seconds
+        guard !ballSplitTriggered,
+              CACurrentMediaTime() - gameStartTime >= GameConfig.BallSplit.triggerTimeSeconds,
+              ball3 == nil else { return }
+        
+        // Get current scores from delegate
+        guard let scores = getCurrentScores() else { return }
+        
+        // Determine leading player
+        let leadingPlayer: Int
+        if scores.player1 > scores.player2 {
+            leadingPlayer = 1
+        } else if scores.player2 > scores.player1 {
+            leadingPlayer = 2
+        } else {
+            // Tie - no split
+            ballSplitTriggered = true
+            return
+        }
+        
+        // Find balls in leading player's area
+        let centerY = size.height / 2
+        var ballsInLeadingArea: [SKSpriteNode] = []
+        
+        if leadingPlayer == 1 {
+            // Player1 area is top half
+            if ball1.position.y > centerY { ballsInLeadingArea.append(ball1) }
+            if ball2.position.y > centerY { ballsInLeadingArea.append(ball2) }
+        } else {
+            // Player2 area is bottom half
+            if ball1.position.y < centerY { ballsInLeadingArea.append(ball1) }
+            if ball2.position.y < centerY { ballsInLeadingArea.append(ball2) }
+        }
+        
+        // Split one ball if any found in leading area
+        if let ballToSplit = ballsInLeadingArea.first {
+            splitBall(ballToSplit)
+            ballSplitTriggered = true
+            ballSplitTime = CACurrentMediaTime()  // Record ball split time
+        }
+    }
+    
+    private func splitBall(_ originalBall: SKSpriteNode) {
+        guard let originalVelocity = originalBall.physicsBody?.velocity else { return }
+        
+        // Create new ball (ball3)
+        ball3 = createBall()
+        ball3!.position = originalBall.position
+        ball3!.name = "ball3"
+        addChild(ball3!)
+        
+        // Calculate split velocities with angle offset
+        let angle = atan2(originalVelocity.dy, originalVelocity.dx)
+        let speed = sqrt(originalVelocity.dx * originalVelocity.dx + originalVelocity.dy * originalVelocity.dy)
+        let angleOffset = GameConfig.BallSplit.splitAngleOffset * .pi / 180  // Convert to radians
+        
+        // Modify original ball velocity
+        let newAngle1 = angle + angleOffset
+        originalBall.physicsBody?.velocity = CGVector(
+            dx: cos(newAngle1) * speed,
+            dy: sin(newAngle1) * speed
+        )
+        
+        // Set new ball velocity
+        let newAngle2 = angle - angleOffset
+        ball3!.physicsBody?.velocity = CGVector(
+            dx: cos(newAngle2) * speed,
+            dy: sin(newAngle2) * speed
+        )
+    }
+    
+    private func getCurrentScores() -> (player1: Int, player2: Int)? {
+        // Get scores from SimpleGameManager via delegate
+        // Since we don't have direct access, we'll use brick count as proxy
+        let totalBricks = GameConfig.Layout.brickRows * GameConfig.Layout.brickCols
+        let player1Score = (totalBricks - player1Bricks.count) * 10
+        let player2Score = (totalBricks - player2Bricks.count) * 10
+        return (player1: player1Score, player2: player2Score)
+    }
+    
+    // MARK: - Brick Grid Management
+    private func getBrickGridIndex(from position: CGPoint, isPlayer1Target: Bool) -> (row: Int, col: Int)? {
+        let allPositions = layoutManager.getBrickPositions(isPlayer1Target: isPlayer1Target)
+        
+        // Find the closest grid position
+        for (index, gridPos) in allPositions.enumerated() {
+            if abs(gridPos.x - position.x) < 5 && abs(gridPos.y - position.y) < 5 {
+                let row = index / GameConfig.Layout.brickCols
+                let col = index % GameConfig.Layout.brickCols
+                return (row: row, col: col)
+            }
+        }
+        return nil
+    }
+    
+    private func markBrickDestroyed(at position: CGPoint, isPlayer1Target: Bool) {
+        guard let gridIndex = getBrickGridIndex(from: position, isPlayer1Target: isPlayer1Target) else { return }
+        
+        if isPlayer1Target {
+            player1BrickGrid[gridIndex.row][gridIndex.col] = false
+        } else {
+            player2BrickGrid[gridIndex.row][gridIndex.col] = false
+        }
+    }
+    
+    // MARK: - Brick Regeneration System
+    private func checkBrickRegenCondition() {
+        guard ballSplitTriggered else { return }
+        
+        let currentTime = CACurrentMediaTime()
+        
+        // Start brick regeneration 10 seconds after ball split
+        if !brickRegenStarted {
+            if currentTime - ballSplitTime >= GameConfig.BrickRegen.startDelayAfterSplit {
+                brickRegenStarted = true
+                lastBrickRegenTime = currentTime
+            }
+            return
+        }
+        
+        // Regenerate bricks every 5 seconds (one in each area)
+        if currentTime - lastBrickRegenTime >= GameConfig.BrickRegen.regenerationInterval {
+            regenerateRandomBricks()  // Generate in both areas simultaneously
+            lastBrickRegenTime = currentTime
+        }
+    }
+    
+    private func regenerateRandomBricks() {
+        let rows = GameConfig.Layout.brickRows
+        let cols = GameConfig.Layout.brickCols
+        
+        // Generate one brick in Player1 area if possible
+        regenerateBrickInArea(isPlayer1Target: true, rows: rows, cols: cols)
+        
+        // Generate one brick in Player2 area if possible
+        regenerateBrickInArea(isPlayer1Target: false, rows: rows, cols: cols)
+    }
+    
+    private func regenerateBrickInArea(isPlayer1Target: Bool, rows: Int, cols: Int) {
+        let targetGrid = isPlayer1Target ? player1BrickGrid : player2BrickGrid
+        
+        // Find empty positions in this area
+        var emptyPositions: [(row: Int, col: Int)] = []
+        for row in 0..<rows {
+            for col in 0..<cols {
+                if !targetGrid[row][col] {
+                    emptyPositions.append((row: row, col: col))
+                }
+            }
+        }
+        
+        // If no empty positions, return
+        guard !emptyPositions.isEmpty else { return }
+        
+        // Randomly select one empty position
+        let randomIndex = Int.random(in: 0..<emptyPositions.count)
+        let selectedGrid = emptyPositions[randomIndex]
+        
+        // Convert grid position to world position
+        let allPositions = layoutManager.getBrickPositions(isPlayer1Target: isPlayer1Target)
+        let linearIndex = selectedGrid.row * cols + selectedGrid.col
+        guard linearIndex < allPositions.count else { return }
+        let worldPosition = allPositions[linearIndex]
+        
+        // Create new brick at selected position
+        let newBrick = createBrick(isPlayer1Target: isPlayer1Target)
+        newBrick.position = worldPosition
+        addChild(newBrick)
+        
+        // Mark grid position as occupied and add to array
+        if isPlayer1Target {
+            player1BrickGrid[selectedGrid.row][selectedGrid.col] = true
+            player1Bricks.append(newBrick)
+        } else {
+            player2BrickGrid[selectedGrid.row][selectedGrid.col] = true
+            player2Bricks.append(newBrick)
+        }
     }
     
     // MARK: - Input Handling
@@ -918,8 +1151,18 @@ class GameScene: SKScene {
         
         // Only update Player2 (computer) and ball management when game is actually playing
         if isGamePlaying {
-            aiController.updateAI(paddle: player2Paddle, balls: [ball1, ball2])  // AI controls Player2 paddle
-            ballManager.maintainMinimumSpeed(balls: [ball1, ball2])
+            // Check ball split condition
+            checkBallSplitCondition()
+            
+            // Check brick regeneration condition
+            checkBrickRegenCondition()
+            
+            // Create balls array for AI and ball management
+            var activeBalls: [SKSpriteNode] = [ball1, ball2]
+            if let ball3 = ball3 { activeBalls.append(ball3) }
+            
+            aiController.updateAI(paddle: player2Paddle, balls: activeBalls)  // AI controls Player2 paddle
+            ballManager.maintainMinimumSpeed(balls: activeBalls)
         }
     }
     
@@ -936,6 +1179,9 @@ extension GameScene: SKPhysicsContactDelegate {
             let brick = contact.bodyA.categoryBitMask == PhysicsCategory.player1Brick ? contact.bodyA.node : contact.bodyB.node
             if let brickNode = brick as? SKSpriteNode, let index = player1Bricks.firstIndex(of: brickNode) {
                 player1Bricks.remove(at: index)
+                
+                // Mark grid position as empty
+                markBrickDestroyed(at: brickNode.position, isPlayer1Target: true)
                 
                 // Visual feedback - fade out
                 brickNode.alpha = GameConfig.Visual.brickDestroyAlpha
@@ -959,6 +1205,9 @@ extension GameScene: SKPhysicsContactDelegate {
             let brick = contact.bodyA.categoryBitMask == PhysicsCategory.player2Brick ? contact.bodyA.node : contact.bodyB.node
             if let brickNode = brick as? SKSpriteNode, let index = player2Bricks.firstIndex(of: brickNode) {
                 player2Bricks.remove(at: index)
+                
+                // Mark grid position as empty
+                markBrickDestroyed(at: brickNode.position, isPlayer1Target: false)
                 
                 // Visual feedback - fade out
                 brickNode.alpha = GameConfig.Visual.brickDestroyAlpha
