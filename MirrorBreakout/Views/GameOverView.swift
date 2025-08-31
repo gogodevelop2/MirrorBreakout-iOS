@@ -63,7 +63,7 @@ struct GameOverView: View {
             GameOverView(player1Won: true, onRestart: {}, onMainMenu: {})
         }
         
-        // AI Win Preview
+        // Player2 Win Preview
         ZStack {
             Color.black.ignoresSafeArea()
             GameOverView(player1Won: false, onRestart: {}, onMainMenu: {})

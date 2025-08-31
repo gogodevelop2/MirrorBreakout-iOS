@@ -1,13 +1,38 @@
 import SpriteKit
 import SwiftUI
 
+/*
+ MIRROR BREAKOUT - GAME RULES
+ 
+ This is an extended version of the classic Breakout game, adapted for 2 players.
+ 
+ BASE CONCEPT:
+ - Extended from classic Breakout where players use paddles to break bricks
+ - 2-player version with mirror layout structure facing each other
+ - Players share the same game space and balls, but have separate objectives
+ 
+ OBJECTIVE:
+ - Each player must break all bricks in THEIR OWN area to win
+ - Player1 (top): Break all cyan bricks in the top area
+ - Player2 (bottom/AI): Break all pink bricks in the bottom area
+ 
+ LAYOUT:
+ - Player1 paddle: Top (cyan), controls top area bricks
+ - Player2 paddle: Bottom (pink), controls bottom area bricks  
+ - Shared game space with 2 free balls moving between both areas
+ 
+ WIN CONDITION:
+ - First player to destroy all their own bricks wins
+ - NOT about destroying opponent's bricks - focus on your own area
+ */
+
 // MARK: - Physics Categories
 struct PhysicsCategory {
     static let ball: UInt32 = 1
-    static let playerPaddle: UInt32 = 2
-    static let aiPaddle: UInt32 = 4
-    static let playerBrick: UInt32 = 8
-    static let aiBrick: UInt32 = 16
+    static let player1Paddle: UInt32 = 2
+    static let player2Paddle: UInt32 = 4
+    static let player1Brick: UInt32 = 8
+    static let player2Brick: UInt32 = 16
     static let wall: UInt32 = 32
 }
 
@@ -20,11 +45,11 @@ protocol GameEntity {
 }
 
 enum GameEntityType {
-    case playerPaddle
-    case aiPaddle
+    case player1Paddle
+    case player2Paddle
     case ball
-    case playerBrick
-    case aiBrick
+    case player1Brick
+    case player2Brick
 }
 
 // MARK: - Game Entity Implementations
@@ -70,7 +95,7 @@ class PaddleEntity: GameEntity {
     
     init(isPlayer: Bool) {
         self.isPlayer = isPlayer
-        self.entityType = isPlayer ? .playerPaddle : .aiPaddle
+        self.entityType = isPlayer ? .player1Paddle : .player2Paddle
         
         let paddleWidth = GameConfig.Layout.paddleSize.width
         let paddleHeight = GameConfig.Layout.paddleSize.height
@@ -102,7 +127,7 @@ class BrickEntity: GameEntity {
     
     init(isPlayerTarget: Bool) {
         self.isPlayerTarget = isPlayerTarget
-        self.entityType = isPlayerTarget ? .playerBrick : .aiBrick
+        self.entityType = isPlayerTarget ? .player1Brick : .player2Brick
         
         let brickSize = GameConfig.Layout.brickSize
         node = SKSpriteNode(color: isPlayerTarget ? .cyan : .systemPink, size: brickSize)
@@ -193,19 +218,19 @@ class LayoutManager {
         // Calculate brick boundaries using corrected layout
         let endMargin: CGFloat = 25
         let halfGameHeight = sceneSize.height / 2
-        let playerBrickStartY = halfGameHeight + (halfGameHeight - endMargin - brickAreaHeight)
-        let aiBrickEndY = endMargin + brickAreaHeight
+        let player1BrickStartY = halfGameHeight + (halfGameHeight - endMargin - brickAreaHeight)
+        let player2BrickEndY = endMargin + brickAreaHeight
         
         // Calculate paddle positions using visual center
-        let playerPaddleY = visualCenterY + paddleDistanceFromCenter
-        let aiPaddleY = visualCenterY - paddleDistanceFromCenter
+        let player1PaddleY = visualCenterY + paddleDistanceFromCenter
+        let player2PaddleY = visualCenterY - paddleDistanceFromCenter
         
         // Position balls between bricks and paddles for optimal gameplay
-        let playerSideBallY = (playerBrickStartY + playerPaddleY) / 2  // Between player bricks and player paddle
-        let aiSideBallY = (aiBrickEndY + aiPaddleY) / 2  // Between AI bricks and AI paddle
+        let player1SideBallY = (player1BrickStartY + player1PaddleY) / 2  // Between player1 bricks and player1 paddle
+        let player2SideBallY = (player2BrickEndY + player2PaddleY) / 2  // Between player2 bricks and player2 paddle
         
-        let ball1Position = CGPoint(x: sceneSize.width / 2 - 40, y: aiSideBallY)
-        let ball2Position = CGPoint(x: sceneSize.width / 2 + 40, y: playerSideBallY)
+        let ball1Position = CGPoint(x: sceneSize.width / 2 - 40, y: player2SideBallY)
+        let ball2Position = CGPoint(x: sceneSize.width / 2 + 40, y: player1SideBallY)
         
         return (ball1: ball1Position, ball2: ball2Position)
     }
@@ -425,6 +450,7 @@ class PaddleController {
 }
 
 // MARK: - AI Controller
+// AI that controls Player2's paddle (bottom paddle)
 class AIController {
     private let layoutManager: LayoutManager
     
@@ -448,7 +474,7 @@ class AIController {
         
         // Enhanced ball selection logic with priority system
         for ball in balls {
-            guard ball.position.y < centerY else { continue } // Only balls in AI area
+            guard ball.position.y < centerY else { continue } // Only balls in AI's area (Player2 side)
             guard let ballVelocity = ball.physicsBody?.velocity else { continue }
             
             // Calculate priority based on proximity and threat level
@@ -485,7 +511,7 @@ class AIController {
                 aiBody.velocity = CGVector(dx: precision * dynamicSpeed * 0.3, dy: 0)
             }
         } else {
-            // No balls in AI area - return to center position slowly
+            // No balls in AI's area - return to center position slowly
             let centerX = layoutManager.sceneSize.width / 2
             let returnDistance = centerX - paddle.position.x
             
@@ -557,8 +583,8 @@ class PhysicsManager {
         let ballRadius = GameConfig.Layout.ballRadius
         ball.physicsBody = SKPhysicsBody(circleOfRadius: ballRadius)
         ball.physicsBody?.categoryBitMask = PhysicsCategory.ball
-        ball.physicsBody?.contactTestBitMask = PhysicsCategory.playerPaddle | PhysicsCategory.aiPaddle | PhysicsCategory.playerBrick | PhysicsCategory.aiBrick
-        ball.physicsBody?.collisionBitMask = PhysicsCategory.playerPaddle | PhysicsCategory.aiPaddle | PhysicsCategory.playerBrick | PhysicsCategory.aiBrick | PhysicsCategory.wall | PhysicsCategory.ball
+        ball.physicsBody?.contactTestBitMask = PhysicsCategory.player1Paddle | PhysicsCategory.player2Paddle | PhysicsCategory.player1Brick | PhysicsCategory.player2Brick
+        ball.physicsBody?.collisionBitMask = PhysicsCategory.player1Paddle | PhysicsCategory.player2Paddle | PhysicsCategory.player1Brick | PhysicsCategory.player2Brick | PhysicsCategory.wall | PhysicsCategory.ball
         
         ball.physicsBody?.mass = GameConfig.Physics.ballMass
         ball.physicsBody?.restitution = GameConfig.Physics.restitution
@@ -578,7 +604,7 @@ class PhysicsManager {
         paddle.physicsBody?.affectedByGravity = false
         paddle.physicsBody?.mass = GameConfig.Physics.paddleMass
         
-        paddle.physicsBody?.categoryBitMask = isPlayer ? PhysicsCategory.playerPaddle : PhysicsCategory.aiPaddle
+        paddle.physicsBody?.categoryBitMask = isPlayer ? PhysicsCategory.player1Paddle : PhysicsCategory.player2Paddle
         paddle.physicsBody?.contactTestBitMask = PhysicsCategory.ball
         paddle.physicsBody?.collisionBitMask = PhysicsCategory.ball
         paddle.physicsBody?.restitution = GameConfig.Physics.restitution
@@ -590,9 +616,9 @@ class PhysicsManager {
         brick.physicsBody?.affectedByGravity = false
         brick.physicsBody?.mass = GameConfig.Physics.brickMass
         
-        brick.physicsBody?.categoryBitMask = isPlayerTarget ? PhysicsCategory.playerBrick : PhysicsCategory.aiBrick
+        brick.physicsBody?.categoryBitMask = isPlayerTarget ? PhysicsCategory.player1Brick : PhysicsCategory.player2Brick
         brick.physicsBody?.contactTestBitMask = PhysicsCategory.ball
-        brick.physicsBody?.collisionBitMask = PhysicsCategory.ball | PhysicsCategory.playerBrick | PhysicsCategory.aiBrick | PhysicsCategory.wall
+        brick.physicsBody?.collisionBitMask = PhysicsCategory.ball | PhysicsCategory.player1Brick | PhysicsCategory.player2Brick | PhysicsCategory.wall
         brick.physicsBody?.restitution = GameConfig.Physics.brickRestitution
     }
     
@@ -680,7 +706,7 @@ class GameScene: SKScene {
     private var layoutManager: LayoutManager!
     private var inputManager: InputManager!
     private var paddleController: PaddleController!
-    private var aiController: AIController!
+    private var aiController: AIController!  // AI that controls Player2
     private var ballManager: BallManager!
     
     // MARK: - Game Objects
@@ -729,7 +755,7 @@ class GameScene: SKScene {
         // Two free balls - no ownership
         createFreeBalls()
         
-        // Bricks: Player targets = top area, AI targets = bottom area
+        // Bricks: Player1 targets = top area, Player2 (AI) targets = bottom area
         createBricks()
     }
     
@@ -758,13 +784,13 @@ class GameScene: SKScene {
     private func createFreeBalls() {
         let ballPositions = layoutManager.getBallPositions()
         
-        // Ball 1 (starts in AI side, will move toward player area)
+        // Ball 1 (starts in Player2/AI side, will move toward Player1 area)
         ball1 = createBall()
         ball1.position = ballPositions.ball1
         ball1.name = "ball1"
         addChild(ball1)
         
-        // Ball 2 (starts in player side, will move toward AI area)
+        // Ball 2 (starts in Player1 side, will move toward Player2/AI area)
         ball2 = createBall()
         ball2.position = ballPositions.ball2
         ball2.name = "ball2"
@@ -837,7 +863,7 @@ class GameScene: SKScene {
     // MARK: - Game Control
     func startGame() {
         isGamePlaying = true
-        ballManager.setInitialVelocity(ball: ball1, movingUp: false)  // Ball 1 (AI side) moves toward AI bricks (down)
+        ballManager.setInitialVelocity(ball: ball1, movingUp: false)  // Ball 1 (Player2/AI side) moves toward Player2 bricks (down)
         ballManager.setInitialVelocity(ball: ball2, movingUp: true)   // Ball 2 (player side) moves toward player bricks (up)
     }
     
@@ -846,7 +872,7 @@ class GameScene: SKScene {
         // Stop all ball movement
         ball1.physicsBody?.velocity = CGVector.zero
         ball2.physicsBody?.velocity = CGVector.zero
-        // Stop AI movement
+        // Stop AI movement (Player2 paddle)
         player2Paddle.physicsBody?.velocity = CGVector.zero
     }
     
@@ -892,7 +918,7 @@ class GameScene: SKScene {
         
         // Only update Player2 (computer) and ball management when game is actually playing
         if isGamePlaying {
-            aiController.updateAI(paddle: player2Paddle, balls: [ball1, ball2])
+            aiController.updateAI(paddle: player2Paddle, balls: [ball1, ball2])  // AI controls Player2 paddle
             ballManager.maintainMinimumSpeed(balls: [ball1, ball2])
         }
     }
@@ -906,8 +932,8 @@ extension GameScene: SKPhysicsContactDelegate {
         let contactMask = contact.bodyA.categoryBitMask | contact.bodyB.categoryBitMask
         
         // Ball hit player1 target brick (top area - cyan)
-        if contactMask == PhysicsCategory.ball | PhysicsCategory.playerBrick {
-            let brick = contact.bodyA.categoryBitMask == PhysicsCategory.playerBrick ? contact.bodyA.node : contact.bodyB.node
+        if contactMask == PhysicsCategory.ball | PhysicsCategory.player1Brick {
+            let brick = contact.bodyA.categoryBitMask == PhysicsCategory.player1Brick ? contact.bodyA.node : contact.bodyB.node
             if let brickNode = brick as? SKSpriteNode, let index = player1Bricks.firstIndex(of: brickNode) {
                 player1Bricks.remove(at: index)
                 
@@ -929,8 +955,8 @@ extension GameScene: SKPhysicsContactDelegate {
         }
         
         // Ball hit player2 target brick (bottom area - pink)
-        if contactMask == PhysicsCategory.ball | PhysicsCategory.aiBrick {
-            let brick = contact.bodyA.categoryBitMask == PhysicsCategory.aiBrick ? contact.bodyA.node : contact.bodyB.node
+        if contactMask == PhysicsCategory.ball | PhysicsCategory.player2Brick {
+            let brick = contact.bodyA.categoryBitMask == PhysicsCategory.player2Brick ? contact.bodyA.node : contact.bodyB.node
             if let brickNode = brick as? SKSpriteNode, let index = player2Bricks.firstIndex(of: brickNode) {
                 player2Bricks.remove(at: index)
                 
