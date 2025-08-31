@@ -93,7 +93,7 @@ class GameScene: SKScene {
         // Control settings for stable paddle behavior
         paddle.physicsBody?.allowsRotation = false      // Prevent rotation
         paddle.physicsBody?.affectedByGravity = false   // Ignore gravity
-        paddle.physicsBody?.mass = 1000.0              // Heavy mass to resist collision impact
+        paddle.physicsBody?.mass = 400.0              // Reduced mass for more responsive collision
         
         paddle.physicsBody?.categoryBitMask = isPlayer ? PhysicsCategory.playerPaddle : PhysicsCategory.aiPaddle
         paddle.physicsBody?.contactTestBitMask = PhysicsCategory.ball
