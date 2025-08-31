@@ -25,6 +25,9 @@ class GameScene: SKScene {
     private let paddleDeceleration: CGFloat = 800 // points per second squared (friction/drag)
     private var currentPaddleVelocity: CGFloat = 0 // current velocity
     
+    // MARK: - Ball Speed Management
+    private let minBallSpeed: CGFloat = 250 // minimum ball speed to maintain
+    
     // MARK: - Physics Categories
     struct PhysicsCategory {
         static let ball: UInt32 = 1
@@ -93,7 +96,7 @@ class GameScene: SKScene {
         // Control settings for stable paddle behavior
         paddle.physicsBody?.allowsRotation = false      // Prevent rotation
         paddle.physicsBody?.affectedByGravity = false   // Ignore gravity
-        paddle.physicsBody?.mass = 200.0              // Same mass as ball for equal collision dynamics
+        paddle.physicsBody?.mass = 1000.0             // Heavy mass for stability
         
         paddle.physicsBody?.categoryBitMask = isPlayer ? PhysicsCategory.playerPaddle : PhysicsCategory.aiPaddle
         paddle.physicsBody?.contactTestBitMask = PhysicsCategory.ball
@@ -221,9 +224,12 @@ class GameScene: SKScene {
     private func createBrick(isPlayerTarget: Bool) -> SKSpriteNode {
         let brick = SKSpriteNode(color: isPlayerTarget ? .cyan : .systemPink, size: CGSize(width: 55, height: 18))
         brick.physicsBody = SKPhysicsBody(rectangleOf: brick.size)
-        brick.physicsBody?.isDynamic = false
+        brick.physicsBody?.isDynamic = true
+        brick.physicsBody?.affectedByGravity = false
+        brick.physicsBody?.mass = 3000.0  // Very heavy for natural speed reduction
         brick.physicsBody?.categoryBitMask = isPlayerTarget ? PhysicsCategory.playerBrick : PhysicsCategory.aiBrick
         brick.physicsBody?.contactTestBitMask = PhysicsCategory.ball
+        brick.physicsBody?.collisionBitMask = PhysicsCategory.ball
         brick.physicsBody?.restitution = 1.0
         
         return brick
@@ -316,6 +322,7 @@ class GameScene: SKScene {
         // Only update AI when game is actually playing
         if isGamePlaying {
             updateAI()
+            maintainMinimumBallSpeed()
         }
     }
     
@@ -467,6 +474,24 @@ class GameScene: SKScene {
         } else if aiPaddle.position.x > size.width - halfWidth {
             aiPaddle.position.x = size.width - halfWidth
             aiBody.velocity.dx = 0
+        }
+    }
+    
+    // MARK: - Ball Speed Management
+    private func maintainMinimumBallSpeed() {
+        [ball1, ball2].forEach { ball in
+            guard let ballBody = ball?.physicsBody else { return }
+            
+            let currentSpeed = sqrt(ballBody.velocity.dx * ballBody.velocity.dx + ballBody.velocity.dy * ballBody.velocity.dy)
+            
+            if currentSpeed < minBallSpeed && currentSpeed > 0 {
+                // Maintain direction but boost speed to minimum
+                let scaleFactor = minBallSpeed / currentSpeed
+                ballBody.velocity = CGVector(
+                    dx: ballBody.velocity.dx * scaleFactor,
+                    dy: ballBody.velocity.dy * scaleFactor
+                )
+            }
         }
     }
     
