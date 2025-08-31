@@ -276,8 +276,8 @@ class GameScene: SKScene {
     // MARK: - Game Control
     func startGame() {
         isGamePlaying = true
-        setInitialBallVelocity(ball: ball1, movingUp: true)   // Ball 1 (AI side) moves toward player area
-        setInitialBallVelocity(ball: ball2, movingUp: false)  // Ball 2 (player side) moves toward AI area
+        setInitialBallVelocity(ball: ball1, movingUp: false)  // Ball 1 (AI side) moves toward AI bricks (down)
+        setInitialBallVelocity(ball: ball2, movingUp: true)   // Ball 2 (player side) moves toward player bricks (up)
     }
     
     func pauseGame() {
