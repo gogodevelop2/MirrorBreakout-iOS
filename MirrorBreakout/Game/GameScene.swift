@@ -104,7 +104,7 @@ class GameScene: SKScene {
         paddle.physicsBody?.categoryBitMask = isPlayer ? PhysicsCategory.playerPaddle : PhysicsCategory.aiPaddle
         paddle.physicsBody?.contactTestBitMask = PhysicsCategory.ball
         paddle.physicsBody?.collisionBitMask = PhysicsCategory.ball
-        paddle.physicsBody?.restitution = 0.9  // Slightly less elastic for better control
+        paddle.physicsBody?.restitution = 1.0
         
         return paddle
     }
