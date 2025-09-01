@@ -953,8 +953,7 @@ class GameScene: SKScene {
         } else if scores.player2 > scores.player1 {
             leadingPlayer = 2
         } else {
-            // Tie - no split
-            ballSplitTriggered = true
+            // Tie - no split yet, keep checking until score difference appears
             return
         }
         
