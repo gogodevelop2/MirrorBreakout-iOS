@@ -156,8 +156,8 @@ class BrickEntity: GameEntity {
     
     func startDestroySequence() {
         node.alpha = GameConfig.Visual.brickDestroyAlpha
-        DispatchQueue.main.asyncAfter(deadline: .now() + GameConfig.Visual.brickDestroyDelay) {
-            self.node.removeFromParent()
+        DispatchQueue.main.asyncAfter(deadline: .now() + GameConfig.Visual.brickDestroyDelay) { [weak self] in
+            self?.node.removeFromParent()
         }
     }
 }
@@ -437,25 +437,51 @@ class PaddleController {
             }
         }
         
-        // Apply the calculated velocity
-        paddleBody.velocity = CGVector(dx: currentVelocity, dy: 0)
-        
-        // Maintain correct Y position
+        // Smooth position recovery for both axes
         let targetPosition = isPlayer ? layoutManager.getPlayer1PaddlePosition() : layoutManager.getPlayer2PaddlePosition()
-        if abs(paddle.position.y - targetPosition.y) > 1.0 {
-            paddle.position.y = targetPosition.y
-            paddleBody.velocity.dy = 0
+        
+        // Y position recovery (maintain lane)
+        let yPositionError = targetPosition.y - paddle.position.y
+        let yVelocity: CGFloat
+        if abs(yPositionError) > 1.0 {
+            yVelocity = yPositionError * 10.0
+        } else {
+            yVelocity = 0
         }
         
-        // Constrain to screen bounds
+        // X position handling: combine user input and recovery
+        let xPositionError = targetPosition.x - paddle.position.x
+        let finalXVelocity: CGFloat
+        if abs(xPositionError) > 5.0 {  // Allow temporary displacement, then recover
+            let xRecoveryForce = xPositionError * 3.0
+            finalXVelocity = currentVelocity + xRecoveryForce
+        } else {
+            finalXVelocity = currentVelocity
+        }
+        
+        // Apply the calculated velocities
+        paddleBody.velocity = CGVector(dx: finalXVelocity, dy: yVelocity)
+        
+        // Smooth position recovery towards screen bounds
         let clampedPosition = layoutManager.clampToBounds(position: paddle.position, nodeSize: paddle.size)
         if paddle.position.x != clampedPosition.x {
-            paddle.position.x = clampedPosition.x
-            if clampedPosition.x <= paddle.size.width / 2 {
-                currentVelocity = max(0, currentVelocity) // Only allow rightward movement
-            } else if clampedPosition.x >= layoutManager.sceneSize.width - paddle.size.width / 2 {
-                currentVelocity = min(0, currentVelocity) // Only allow leftward movement
+            // Instead of instant teleport, apply gentle spring-like force towards correct position
+            let positionError = clampedPosition.x - paddle.position.x
+            let recoveryForce = positionError * 8.0  // Spring constant for recovery
+            
+            // Combine user input velocity with recovery force
+            let finalVelocity = currentVelocity + recoveryForce
+            
+            // Still prevent extreme velocities at boundaries
+            if clampedPosition.x <= paddle.size.width / 2 && finalVelocity < 0 {
+                paddleBody.velocity.dx = max(0, finalVelocity) // Only allow rightward movement
+            } else if clampedPosition.x >= layoutManager.sceneSize.width - paddle.size.width / 2 && finalVelocity > 0 {
+                paddleBody.velocity.dx = min(0, finalVelocity) // Only allow leftward movement
+            } else {
+                paddleBody.velocity.dx = finalVelocity
             }
+        } else {
+            // Normal velocity when in bounds
             paddleBody.velocity.dx = currentVelocity
         }
     }
@@ -552,42 +578,6 @@ class AIController {
     }
 }
 
-// MARK: - Ball Manager
-class BallManager {
-    func maintainMinimumSpeed(balls: [SKSpriteNode]) {
-        for ball in balls {
-            guard let ballBody = ball.physicsBody else { continue }
-            
-            let currentSpeed = sqrt(ballBody.velocity.dx * ballBody.velocity.dx + ballBody.velocity.dy * ballBody.velocity.dy)
-            
-            if currentSpeed < GameConfig.Movement.minBallSpeed && currentSpeed > 0 {
-                // Maintain direction but boost speed to minimum
-                let scaleFactor = GameConfig.Movement.minBallSpeed / currentSpeed
-                ballBody.velocity = CGVector(
-                    dx: ballBody.velocity.dx * scaleFactor,
-                    dy: ballBody.velocity.dy * scaleFactor
-                )
-            } else if currentSpeed > GameConfig.Movement.maxBallSpeed {
-                // Cap speed to maximum to prevent tunneling
-                let scaleFactor = GameConfig.Movement.maxBallSpeed / currentSpeed
-                ballBody.velocity = CGVector(
-                    dx: ballBody.velocity.dx * scaleFactor,
-                    dy: ballBody.velocity.dy * scaleFactor
-                )
-            }
-        }
-    }
-    
-    func setInitialVelocity(ball: SKSpriteNode, movingUp: Bool) {
-        let initialSpeed = GameConfig.Movement.initialBallSpeed
-        let angle = Double.random(in: -Double.pi/6...Double.pi/6) // ±30 degrees
-        
-        let dx = sin(angle) * initialSpeed
-        let dy = movingUp ? abs(cos(angle) * initialSpeed) : -abs(cos(angle) * initialSpeed)
-        
-        ball.physicsBody?.velocity = CGVector(dx: dx, dy: dy)
-    }
-}
 
 // MARK: - Physics Manager
 class PhysicsManager {
@@ -618,7 +608,7 @@ class PhysicsManager {
         
         paddle.physicsBody?.categoryBitMask = isPlayer ? PhysicsCategory.player1Paddle : PhysicsCategory.player2Paddle
         paddle.physicsBody?.contactTestBitMask = PhysicsCategory.ball
-        paddle.physicsBody?.collisionBitMask = PhysicsCategory.ball
+        paddle.physicsBody?.collisionBitMask = PhysicsCategory.ball | PhysicsCategory.player1Brick | PhysicsCategory.player2Brick
         paddle.physicsBody?.restitution = GameConfig.Physics.restitution
     }
     
@@ -630,7 +620,7 @@ class PhysicsManager {
         
         brick.physicsBody?.categoryBitMask = isPlayerTarget ? PhysicsCategory.player1Brick : PhysicsCategory.player2Brick
         brick.physicsBody?.contactTestBitMask = PhysicsCategory.ball
-        brick.physicsBody?.collisionBitMask = PhysicsCategory.ball | PhysicsCategory.player1Brick | PhysicsCategory.player2Brick | PhysicsCategory.wall
+        brick.physicsBody?.collisionBitMask = PhysicsCategory.ball | PhysicsCategory.player1Brick | PhysicsCategory.player2Brick | PhysicsCategory.wall | PhysicsCategory.player1Paddle | PhysicsCategory.player2Paddle
         brick.physicsBody?.restitution = GameConfig.Physics.brickRestitution
     }
     
@@ -711,7 +701,7 @@ struct GameConfig {
     
     // MARK: - Ball Split Settings
     struct BallSplit {
-        static let triggerTimeSeconds: TimeInterval = 10.0  // 10 seconds after game start
+        static let triggerTimeSeconds: TimeInterval = 9.0   // 9 seconds after game start
         static let splitAngleOffset: CGFloat = 20.0         // Degrees offset for new ball
         static let maxBallCount: Int = 3                    // Maximum balls allowed
     }
@@ -738,9 +728,6 @@ class GameScene: SKScene {
     // MARK: - Game Objects
     private var player1Paddle: SKSpriteNode!  // Player1 paddle (top)
     private var player2Paddle: SKSpriteNode!  // Player2 paddle (bottom)
-    private var ball1: SKSpriteNode!          // Free ball (no ownership)
-    private var ball2: SKSpriteNode!          // Free ball (no ownership)
-    private var ball3: SKSpriteNode?          // Additional ball from split
     private var player1Bricks: [SKSpriteNode] = []  // Player1's target bricks (top area)
     private var player2Bricks: [SKSpriteNode] = []  // Player2's target bricks (bottom area)
     
@@ -750,8 +737,8 @@ class GameScene: SKScene {
     
     // MARK: - Ball Split System
     private var gameStartTime: TimeInterval = 0
-    private var ballSplitTriggered: Bool = false
     private var ballSplitTime: TimeInterval = 0
+    private var initialSplitTriggered: Bool = false
     
     // MARK: - Brick Regeneration System
     private var brickRegenStarted: Bool = false
@@ -767,7 +754,7 @@ class GameScene: SKScene {
         inputManager = InputManager()
         paddleController = PaddleController(layoutManager: layoutManager)
         aiController = AIController(layoutManager: layoutManager)
-        ballManager = BallManager()
+        ballManager = BallManager(gameScene: self as GameSceneProtocol)
         
         setupPhysics()
         setupGameObjects()
@@ -824,38 +811,13 @@ class GameScene: SKScene {
     private func createFreeBalls() {
         let ballPositions = layoutManager.getBallPositions()
         
-        // Ball 1 (starts in Player2/AI side, will move toward Player1 area)
-        ball1 = createBall()
-        ball1.position = ballPositions.ball1
-        ball1.name = "ball1"
-        addChild(ball1)
-        
-        // Ball 2 (starts in Player1 side, will move toward Player2/AI area)
-        ball2 = createBall()
-        ball2.position = ballPositions.ball2
-        ball2.name = "ball2"
-        addChild(ball2)
+        // Create initial 2 balls using BallManager
+        _ = ballManager.createAndAddBall(at: ballPositions.ball1, velocity: .zero)
+        _ = ballManager.createAndAddBall(at: ballPositions.ball2, velocity: .zero)
         
         // Don't set velocity yet - wait for countdown to finish
     }
     
-    private func createBall() -> SKSpriteNode {
-        // Create a perfect circle instead of square
-        let ballRadius = GameConfig.Layout.ballRadius
-        let ball = SKShapeNode(circleOfRadius: ballRadius)
-        ball.fillColor = .white
-        ball.strokeColor = .white
-        ball.lineWidth = 0
-        
-        // Convert to SKSpriteNode for consistency with existing code
-        let ballSprite = SKSpriteNode(texture: nil, size: CGSize(width: ballRadius * 2, height: ballRadius * 2))
-        ballSprite.addChild(ball)
-        
-        // Use PhysicsManager for physics setup
-        PhysicsManager.setupBall(ballSprite)
-        
-        return ballSprite
-    }
     
     
     private func createBricks() {
@@ -910,103 +872,40 @@ class GameScene: SKScene {
     func startGame() {
         isGamePlaying = true
         gameStartTime = CACurrentMediaTime()  // Record game start time
-        ballSplitTriggered = false
         ballSplitTime = 0
+        initialSplitTriggered = false
         brickRegenStarted = false
         lastBrickRegenTime = 0
-        ballManager.setInitialVelocity(ball: ball1, movingUp: false)  // Ball 1 (Player2/AI side) moves toward Player2 bricks (down)
-        ballManager.setInitialVelocity(ball: ball2, movingUp: true)   // Ball 2 (player side) moves toward player bricks (up)
+        // Set initial velocities for the 2 starting balls
+        let balls = ballManager.allBalls
+        if balls.count >= 2 {
+            ballManager.setInitialVelocity(ball: balls[0], movingUp: false)  // Ball 0 moves toward Player2 bricks (down)
+            ballManager.setInitialVelocity(ball: balls[1], movingUp: true)   // Ball 1 moves toward Player1 bricks (up)
+        }
     }
     
     func pauseGame() {
         isGamePlaying = false
         // Stop all ball movement
-        ball1.physicsBody?.velocity = CGVector.zero
-        ball2.physicsBody?.velocity = CGVector.zero
+        for ball in ballManager.allBalls {
+            ball.physicsBody?.velocity = CGVector.zero
+        }
         // Stop AI movement (Player2 paddle)
         player2Paddle.physicsBody?.velocity = CGVector.zero
     }
     
     func stopGame() {
         isGamePlaying = false
-        ball1.physicsBody?.velocity = CGVector.zero
-        ball2.physicsBody?.velocity = CGVector.zero
-        ball3?.physicsBody?.velocity = CGVector.zero
+        // Stop all ball movement
+        for ball in ballManager.allBalls {
+            ball.physicsBody?.velocity = CGVector.zero
+        }
         player2Paddle.physicsBody?.velocity = CGVector.zero
         player1Paddle.physicsBody?.velocity = CGVector.zero
     }
     
     // MARK: - Ball Split System
-    private func checkBallSplitCondition() {
-        // Only trigger once after 10 seconds
-        guard !ballSplitTriggered,
-              CACurrentMediaTime() - gameStartTime >= GameConfig.BallSplit.triggerTimeSeconds,
-              ball3 == nil else { return }
-        
-        // Get current scores from delegate
-        guard let scores = getCurrentScores() else { return }
-        
-        // Determine leading player
-        let leadingPlayer: Int
-        if scores.player1 > scores.player2 {
-            leadingPlayer = 1
-        } else if scores.player2 > scores.player1 {
-            leadingPlayer = 2
-        } else {
-            // Tie - no split yet, keep checking until score difference appears
-            return
-        }
-        
-        // Find balls in leading player's area
-        let centerY = size.height / 2
-        var ballsInLeadingArea: [SKSpriteNode] = []
-        
-        if leadingPlayer == 1 {
-            // Player1 area is top half
-            if ball1.position.y > centerY { ballsInLeadingArea.append(ball1) }
-            if ball2.position.y > centerY { ballsInLeadingArea.append(ball2) }
-        } else {
-            // Player2 area is bottom half
-            if ball1.position.y < centerY { ballsInLeadingArea.append(ball1) }
-            if ball2.position.y < centerY { ballsInLeadingArea.append(ball2) }
-        }
-        
-        // Split one ball if any found in leading area
-        if let ballToSplit = ballsInLeadingArea.first {
-            splitBall(ballToSplit)
-            ballSplitTriggered = true
-            ballSplitTime = CACurrentMediaTime()  // Record ball split time
-        }
-    }
     
-    private func splitBall(_ originalBall: SKSpriteNode) {
-        guard let originalVelocity = originalBall.physicsBody?.velocity else { return }
-        
-        // Create new ball (ball3)
-        ball3 = createBall()
-        ball3!.position = originalBall.position
-        ball3!.name = "ball3"
-        addChild(ball3!)
-        
-        // Calculate split velocities with angle offset
-        let angle = atan2(originalVelocity.dy, originalVelocity.dx)
-        let speed = sqrt(originalVelocity.dx * originalVelocity.dx + originalVelocity.dy * originalVelocity.dy)
-        let angleOffset = GameConfig.BallSplit.splitAngleOffset * .pi / 180  // Convert to radians
-        
-        // Modify original ball velocity
-        let newAngle1 = angle + angleOffset
-        originalBall.physicsBody?.velocity = CGVector(
-            dx: cos(newAngle1) * speed,
-            dy: sin(newAngle1) * speed
-        )
-        
-        // Set new ball velocity
-        let newAngle2 = angle - angleOffset
-        ball3!.physicsBody?.velocity = CGVector(
-            dx: cos(newAngle2) * speed,
-            dy: sin(newAngle2) * speed
-        )
-    }
     
     private func getCurrentScores() -> (player1: Int, player2: Int)? {
         // Get scores from SimpleGameManager via delegate
@@ -1044,7 +943,7 @@ class GameScene: SKScene {
     
     // MARK: - Brick Regeneration System
     private func checkBrickRegenCondition() {
-        guard ballSplitTriggered else { return }
+        guard ballSplitTime > 0 else { return }  // Only start after first ball split
         
         let currentTime = CACurrentMediaTime()
         
@@ -1150,23 +1049,51 @@ class GameScene: SKScene {
         
         // Only update Player2 (computer) and ball management when game is actually playing
         if isGamePlaying {
-            // Check ball split condition
-            checkBallSplitCondition()
-            
             // Check brick regeneration condition
             checkBrickRegenCondition()
             
-            // Create balls array for AI and ball management
-            var activeBalls: [SKSpriteNode] = [ball1, ball2]
-            if let ball3 = ball3 { activeBalls.append(ball3) }
+            // Use BallManager for AI and ball management
+            aiController.updateAI(paddle: player2Paddle, balls: ballManager.allBalls)  // AI controls Player2 paddle
+            ballManager.maintainMinimumSpeed(balls: ballManager.allBalls)
             
-            aiController.updateAI(paddle: player2Paddle, balls: activeBalls)  // AI controls Player2 paddle
-            ballManager.maintainMinimumSpeed(balls: activeBalls)
+            // Check if balls are out of bounds and remove them using BallManager
+            ballManager.checkAndRemoveOutOfBoundsBalls()
+            
+            // Schedule initial ball split after 9 seconds if needed (only once)
+            if !initialSplitTriggered && CACurrentMediaTime() - gameStartTime >= GameConfig.BallSplit.triggerTimeSeconds {
+                initialSplitTriggered = true
+                ballManager.scheduleInitialBallSplit()
+            }
         }
     }
     
-    
+    // MARK: - Helper Methods
+    private func destroyBrick(_ brickNode: SKSpriteNode, fromArray bricks: inout [SKSpriteNode], at index: Int, isPlayer1: Bool) {
+        bricks.remove(at: index)
+        
+        // Mark grid position as empty
+        markBrickDestroyed(at: brickNode.position, isPlayer1Target: isPlayer1)
+        
+        // Visual feedback - fade out
+        brickNode.alpha = GameConfig.Visual.brickDestroyAlpha
+        
+        // Delayed removal for physics interaction
+        DispatchQueue.main.asyncAfter(deadline: .now() + GameConfig.Visual.brickDestroyDelay) {
+            brickNode.removeFromParent()
+        }
+        
+        // Score update
+        gameDelegate?.didDestroyBrick(playerScored: isPlayer1)
+        
+        // Check win condition
+        if bricks.isEmpty {
+            gameDelegate?.gameDidEnd(playerWon: isPlayer1)
+        }
+    }
 }
+
+// MARK: - GameSceneProtocol Conformance
+extension GameScene: GameSceneProtocol {}
 
 // MARK: - Contact Delegate
 extension GameScene: SKPhysicsContactDelegate {
@@ -1177,25 +1104,7 @@ extension GameScene: SKPhysicsContactDelegate {
         if contactMask == PhysicsCategory.ball | PhysicsCategory.player1Brick {
             let brick = contact.bodyA.categoryBitMask == PhysicsCategory.player1Brick ? contact.bodyA.node : contact.bodyB.node
             if let brickNode = brick as? SKSpriteNode, let index = player1Bricks.firstIndex(of: brickNode) {
-                player1Bricks.remove(at: index)
-                
-                // Mark grid position as empty
-                markBrickDestroyed(at: brickNode.position, isPlayer1Target: true)
-                
-                // Visual feedback - fade out
-                brickNode.alpha = GameConfig.Visual.brickDestroyAlpha
-                
-                // Delayed removal for physics interaction
-                DispatchQueue.main.asyncAfter(deadline: .now() + GameConfig.Visual.brickDestroyDelay) {
-                    brickNode.removeFromParent()
-                }
-                
-                // Player1 scores when their own bricks (top area) are destroyed
-                gameDelegate?.didDestroyBrick(playerScored: true)
-                
-                if player1Bricks.isEmpty {
-                    gameDelegate?.gameDidEnd(playerWon: true) // Player1 wins when all their target bricks are destroyed
-                }
+                destroyBrick(brickNode, fromArray: &player1Bricks, at: index, isPlayer1: true)
             }
         }
         
@@ -1203,25 +1112,7 @@ extension GameScene: SKPhysicsContactDelegate {
         if contactMask == PhysicsCategory.ball | PhysicsCategory.player2Brick {
             let brick = contact.bodyA.categoryBitMask == PhysicsCategory.player2Brick ? contact.bodyA.node : contact.bodyB.node
             if let brickNode = brick as? SKSpriteNode, let index = player2Bricks.firstIndex(of: brickNode) {
-                player2Bricks.remove(at: index)
-                
-                // Mark grid position as empty
-                markBrickDestroyed(at: brickNode.position, isPlayer1Target: false)
-                
-                // Visual feedback - fade out
-                brickNode.alpha = GameConfig.Visual.brickDestroyAlpha
-                
-                // Delayed removal for physics interaction
-                DispatchQueue.main.asyncAfter(deadline: .now() + GameConfig.Visual.brickDestroyDelay) {
-                    brickNode.removeFromParent()
-                }
-                
-                // Player2 scores when their own bricks (bottom area) are destroyed
-                gameDelegate?.didDestroyBrick(playerScored: false)
-                
-                if player2Bricks.isEmpty {
-                    gameDelegate?.gameDidEnd(playerWon: false) // Player2 wins when all their target bricks are destroyed
-                }
+                destroyBrick(brickNode, fromArray: &player2Bricks, at: index, isPlayer1: false)
             }
         }
     }
