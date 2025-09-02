@@ -6,12 +6,9 @@ struct GameView: View {
     @State private var gameScene: GameScene?
     @State private var gameAreaSize: CGSize = .zero
     
-    // Joystick control states
-    @State private var touchCenter: CGPoint = .zero
-    @State private var currentTouchLocation: CGPoint = .zero
-    @State private var isTouching: Bool = false
-    @State private var accelerationIntensity: CGFloat = 0.0  // 0.0 to 1.0
-    @State private var direction: CGFloat = 0.0  // -1.0 (left) to 1.0 (right)
+    // Button control states
+    @State private var leftPressed: Bool = false
+    @State private var rightPressed: Bool = false
     
     // Menu states
     @State private var showingMenu: Bool = false
@@ -127,52 +124,53 @@ struct GameView: View {
                 .aspectRatio(gameAspectRatio, contentMode: .fill)
                 .frame(maxWidth: .infinity)
                 
-                // Touch Control Area
-                GeometryReader { controlGeometry in
-                    let touchAreaWidth = controlGeometry.size.width * 0.5  // 50% of total width
-                    let touchAreaHeight: CGFloat = 70
+                // Left/Right Button Control Area
+                HStack(spacing: 10) {
+                    Spacer()
                     
-                    ZStack {
-                        // Background
-                        Rectangle()
-                            .fill(Color.gray.opacity(0.2))
-                        
-                        // Touch control area (rounded rectangle border)
-                        RoundedRectangle(cornerRadius: 25)
-                            .stroke(Color.white.opacity(0.6), lineWidth: 2)
-                            .fill(Color.gray.opacity(0.1))
-                            .frame(width: touchAreaWidth, height: touchAreaHeight)
-                            .position(x: controlGeometry.size.width / 2, y: controlGeometry.size.height / 2)
-                        
-                        // Touch position indicator (starts at center)
-                        Circle()
-                            .fill(Color.cyan)
-                            .frame(width: 20, height: 20)
-                            .position(
-                                x: isTouching ? currentTouchLocation.x : controlGeometry.size.width / 2,
-                                y: controlGeometry.size.height / 2
-                            )
-                        
-                        // Acceleration intensity indicator
-                        if isTouching && accelerationIntensity > 0 {
-                            Text(String(format: "%.0f%%", accelerationIntensity * 100))
-                                .font(.system(size: 14, weight: .bold))
+                    // Left Button
+                    Button(action: {}) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 15)
+                                .fill(leftPressed ? Color.cyan.opacity(0.8) : Color.gray.opacity(0.3))
+                                .stroke(Color.white.opacity(0.6), lineWidth: 2)
+                            
+                            Image(systemName: "arrowtriangle.left.fill")
                                 .foregroundColor(.white)
-                                .position(x: controlGeometry.size.width / 2, y: 15)
+                                .font(.system(size: 24))
                         }
+                        .frame(width: 80, height: 70)
                     }
-                    .simultaneousGesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { value in
-                                handleJoystickInput(
-                                    touchLocation: value.location,
-                                    controlSize: controlGeometry.size
-                                )
-                            }
-                            .onEnded { _ in
-                                stopJoystickInput()
-                            }
-                    )
+                    .buttonStyle(PlainButtonStyle())
+                    .scaleEffect(leftPressed ? 0.95 : 1.0)
+                    .onLongPressGesture(minimumDuration: 0, maximumDistance: .infinity, perform: {}, onPressingChanged: { pressing in
+                        leftPressed = pressing
+                        updateButtonInput()
+                    })
+                    
+                    Spacer()
+                    
+                    // Right Button  
+                    Button(action: {}) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 15)
+                                .fill(rightPressed ? Color.cyan.opacity(0.8) : Color.gray.opacity(0.3))
+                                .stroke(Color.white.opacity(0.6), lineWidth: 2)
+                            
+                            Image(systemName: "arrowtriangle.right.fill")
+                                .foregroundColor(.white)
+                                .font(.system(size: 24))
+                        }
+                        .frame(width: 80, height: 70)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .scaleEffect(rightPressed ? 0.95 : 1.0)
+                    .onLongPressGesture(minimumDuration: 0, maximumDistance: .infinity, perform: {}, onPressingChanged: { pressing in
+                        rightPressed = pressing
+                        updateButtonInput()
+                    })
+                    
+                    Spacer()
                 }
                 .frame(minHeight: 90)
                 .background(Color.black)
@@ -229,56 +227,21 @@ struct GameView: View {
         gameScene = scene
     }
     
-    // MARK: - Touch Control Methods
-    private func handleJoystickInput(touchLocation: CGPoint, controlSize: CGSize) {
-        let center = CGPoint(x: controlSize.width / 2, y: controlSize.height / 2)
-        
-        // Touch area dimensions (50% width, 70px height)
-        let touchAreaWidth = controlSize.width * 0.5
-        let touchAreaHeight: CGFloat = 70
-        let touchAreaLeft = center.x - touchAreaWidth / 2
-        let touchAreaRight = center.x + touchAreaWidth / 2
-        let touchAreaTop = center.y - touchAreaHeight / 2
-        let touchAreaBottom = center.y + touchAreaHeight / 2
-        
-        // Check if touch is within the touch area
-        let isWithinTouchArea = touchLocation.x >= touchAreaLeft && 
-                               touchLocation.x <= touchAreaRight &&
-                               touchLocation.y >= touchAreaTop && 
-                               touchLocation.y <= touchAreaBottom
-        
-        if isWithinTouchArea {
-            // Store touch state
-            isTouching = true
-            touchCenter = center
-            currentTouchLocation = touchLocation
-            
-            // Calculate direction and intensity based on horizontal position within touch area
-            let relativeX = touchLocation.x - center.x  // Distance from center
-            let maxHorizontalDistance = touchAreaWidth / 2
-            
-            // Calculate direction (-1.0 to 1.0, left to right)
-            direction = relativeX / maxHorizontalDistance
-            direction = max(-1.0, min(1.0, direction))
-            
-            // Simplified: always 100% acceleration when touching
-            accelerationIntensity = 1.0
-            
-            // Send to game scene with analog values
-            gameScene?.updatePaddleMovement(direction: direction, intensity: accelerationIntensity)
+    // MARK: - Button Control Methods
+    private func updateButtonInput() {
+        if leftPressed && rightPressed {
+            // Both pressed - no movement
+            gameScene?.stopPaddleMovement()
+        } else if leftPressed {
+            // Left pressed - move left
+            gameScene?.updatePaddleMovement(direction: -1.0, intensity: 1.0)
+        } else if rightPressed {
+            // Right pressed - move right
+            gameScene?.updatePaddleMovement(direction: 1.0, intensity: 1.0)
+        } else {
+            // Neither pressed - stop
+            gameScene?.stopPaddleMovement()
         }
-    }
-    
-    private func stopJoystickInput() {
-        isTouching = false
-        direction = 0.0
-        accelerationIntensity = 0.0
-        
-        // Reset touch location to center (will animate back)
-        // currentTouchLocation will be ignored when isTouching is false
-        
-        // Stop paddle movement
-        gameScene?.stopPaddleMovement()
     }
 }
 
